@@ -54,7 +54,7 @@ export default function Me() {
           <div className="between">
             <div><b style={{ fontSize: 20 }}>{profile?.name}</b><div className="small">{profile?.club || '클럽 없음'} · {profile?.gender === 'F' ? '여성' : '남성'}</div></div>
           </div>
-          <div className="chips">{orgs.filter(o => !scope || o.id === scope.id).map(o => <span key={o.id} className="chip">{o.code} {grades[o.id] ?? '등급 없음'}</span>)}</div>
+          <div className="chips">{orgs.filter(o => o.active && (!scope || o.id === scope.id)).map(o => <span key={o.id} className="chip">{o.code} {grades[o.id] ?? '등급 없음'}</span>)}</div>
         </div>
   )
   return (

@@ -29,7 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const loadInner = async (s: Session | null) => {
-    const { data: o } = await supabase.from('organizations').select('*').eq('active', true).order('sort')
+    const { data: o } = await supabase.from('organizations').select('*').order('sort')
     setOrgs((o as Organization[]) ?? [])
     if (!s) { setProfile(null); setGrades({}); setAdminOrgs([]); return }
     const uid = s.user.id

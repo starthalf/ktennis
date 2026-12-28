@@ -52,7 +52,7 @@ export default function Onboarding() {
         <Field label="성별"><Seg value={gender} options={[['F', '여성'], ['M', '남성']]} onChange={setGender} /></Field>
         <Field label="클럽"><input className="input" value={club} onChange={e => setClub(e.target.value)} placeholder="파주목요" /></Field>
         <Field label="태어난 해 (베테랑부 확인용)"><input className="input" inputMode="numeric" maxLength={4} value={birth} onChange={e => setBirth(e.target.value.replace(/\D/g, ''))} placeholder="1975" /></Field>
-        {orgs.map(o => (
+        {orgs.filter(o => o.active).map(o => (
           <Field key={o.id} label={`${o.code} 등급`}>
             <select className="input" value={g[o.id] ?? ''} onChange={e => setG({ ...g, [o.id]: e.target.value })}>
               <option value="">없음</option>
