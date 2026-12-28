@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { elapsed, isMine, teamClub, teamName } from '../lib/format'
 import { groupStandings, roundName, type MatchLite } from '../lib/domain'
+import { BracketFull, BracketTree } from './bracket'
 import type { Court, Group, GroupEntry, Match, Team, Venue } from '../lib/types'
 import { Badge, Empty } from './ui'
 
@@ -115,8 +116,8 @@ export function GroupsView({ groups, groupEntries, matches, teams, uid, advance,
   )
 }
 
-export function BracketView({ matches, teams, uid, courtName }: {
-  matches: Match[]; teams: Map<string, Team>; uid?: string; courtName: (id: string | null) => string | null
+export function BracketView({ matches, teams, uid, courtName, title }: {
+  matches: Match[]; teams: Map<string, Team>; uid?: string; courtName: (id: string | null) => string | null; title?: string
 }) {
   const br = matches.filter(m => m.stage === 'bracket')
   const rounds = Math.max(0, ...br.map(m => m.round))
@@ -124,11 +125,17 @@ export function BracketView({ matches, teams, uid, courtName }: {
   const firstOpen = br.filter(m => m.status !== 'finished' && !m.is_bye).map(m => m.round).sort((a, b) => a - b)[0]
   const [round, setRound] = useState<number>(myRound ?? firstOpen ?? rounds)
   const [q, setQ] = useState('')
+  const [full, setFull] = useState(false)
   if (!br.length) return <Empty>본선 대진이 아직 나오지 않았어요</Empty>
   const list = br.filter(m => m.round === round).sort((a, b) => a.slot - b.slot)
     .filter(m => !q.trim() || [m.entry_a, m.entry_b].some(id => id && (teamName(teams.get(id)) + teamClub(teams.get(id))).includes(q.trim())))
   return (
     <div className="stack-lg">
+      <button className="bracket-peek" onClick={() => setFull(true)} aria-label="대진표 전체 보기">
+        <div className="peek-tree"><BracketTree matches={br} teams={teams} uid={uid} /></div>
+        <span className="peek-cta"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>대진표 전체 보기</span>
+      </button>
+      {full && <BracketFull title={title ?? '본선 대진표'} matches={br} teams={teams} uid={uid} onClose={() => setFull(false)} />}
       <div className="chips">
         {Array.from({ length: rounds }, (_, i) => i + 1).map(r => (
           <button key={r} className={'chip ' + (r === round ? 'on' : '')} onClick={() => setRound(r)}>{roundName(r, rounds)}</button>

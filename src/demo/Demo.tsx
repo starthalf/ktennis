@@ -17,6 +17,32 @@ const teams: Team[] = Array.from({ length: 6 }, (_, i) => ({
 const base = { division_id: 'd', tournament_id: 'T', next_match_id: null, next_slot: null, tb_a: null, tb_b: null, called_at: null, started_at: null, finished_at: null, is_bye: false, result_type: 'normal' as const, court_id: null, winner_entry: null, score_a: null, score_b: null }
 const M = (o: Partial<Match>): Match => ({ id: Math.random().toString(36), stage: 'group', group_id: 'g1', round: 1, slot: 0, match_no: 1, entry_a: null, entry_b: null, status: 'waiting', ...base, ...o })
 const now = Date.now()
+
+// 16강 대진 (본선 전체 보기 확인용)
+const fam = ['김','이','박','최','정','강','조','윤','장','임','한','오','서','신','권','황']
+const big: Team[] = Array.from({ length: 14 }, (_, i) => ({ ...teams[0], id: 'b' + i, captain_id: i === 4 ? 'u0' : 'x' + i, partner_id: 'y' + i,
+  captain: P(i === 4 ? 'u0' : 'x' + i, fam[i] + '지연', '클럽'), partner: P('y' + i, fam[(i + 5) % 16] + '수진', '클럽') }))
+const bigMatches: Match[] = (() => {
+  const slots = [0, 13, 7, 8, 3, 10, 4, 11, 1, 12, 6, 9, 2, null, 5, null].map(i => (i == null ? null : 'b' + i))
+  const out: Match[] = []
+  let cur = Array.from({ length: 8 }, (_, s) => ({ a: slots[2 * s], b: slots[2 * s + 1] }))
+  for (let r = 1; r <= 4; r++) {
+    const next: { a: string | null; b: string | null }[] = []
+    cur.forEach((x, s) => {
+      const bye = !x.a || !x.b
+      const done = bye || r === 1 || (r === 2 && s < 3)
+      const seedA = Number((x.a ?? 'b99').slice(1)), seedB = Number((x.b ?? 'b99').slice(1))
+      const w = done ? (bye ? x.a ?? x.b : (r === 2 && s === 1 ? x.b : seedA < seedB ? x.a : x.b)) : null
+      out.push(M({ stage: 'bracket', group_id: null, round: r, slot: s, match_no: 100 + out.length, entry_a: x.a, entry_b: x.b, is_bye: bye && r === 1,
+        status: done ? 'finished' : r === 2 && s === 3 ? 'playing' : 'waiting', winner_entry: w,
+        score_a: done && !bye ? (w === x.a ? 6 : (s * 2) % 5) : null, score_b: done && !bye ? (w === x.b ? 6 : (s * 3) % 5) : null,
+        tb_a: r === 1 && s === 2 ? 7 : null, tb_b: r === 1 && s === 2 ? 4 : null }))
+      if (s % 2 === 0) next.push({ a: w, b: null }); else next[next.length - 1].b = w
+    })
+    cur = next
+  }
+  return out
+})()
 const matches: Match[] = [
   M({ match_no: 1, group_id: 'g1', entry_a: 't0', entry_b: 't1', status: 'finished', score_a: 6, score_b: 1, winner_entry: 't0', court_id: 'c1' }),
   M({ match_no: 2, group_id: 'g2', entry_a: 't3', entry_b: 't4', status: 'playing', started_at: new Date(now - 23 * 60000).toISOString(), court_id: 'c2' }),
@@ -40,7 +66,7 @@ const div = { games_to: 6, tiebreak_at: 5 } as Division
 
 export default function Demo() {
   const tm = teamMap(teams)
-  const [tab, setTab] = useState<'cards' | 'groups' | 'bracket' | 'courts' | 'sheet'>('cards')
+  const [tab, setTab] = useState<'cards' | 'groups' | 'bracket' | 'courts' | 'sheet'>((new URLSearchParams(location.search).get('tab') as 'cards') ?? 'cards')
   const cl = (id: string | null) => courts.find(c => c.id === id)?.label ?? null
   return (
     <div className="page" style={{ paddingTop: 0 }}>
@@ -62,7 +88,7 @@ export default function Demo() {
         </div>
       )}
       {tab === 'groups' && <GroupsView groups={groups} groupEntries={ge} matches={matches.filter(m => m.stage === 'group')} teams={tm} uid="u0" advance={2} courtName={cl} />}
-      {tab === 'bracket' && <BracketView matches={matches} teams={tm} uid="u0" courtName={cl} />}
+      {tab === 'bracket' && <BracketView matches={bigMatches} teams={teamMap([...teams, ...big])} uid="u0" courtName={cl} title="2026 동운배 개나리부 본선" />}
       {tab === 'courts' && <CourtsView courts={courts} venues={venues} matches={matches} teams={tm} now={now} uid="u0" />}
       {tab === 'sheet' && <MatchSheet m={matches[1]} div={div} tm={tm} courtName="2코트" now={now} onClose={() => setTab('cards')} send={async () => 'sent'} onDone={() => {}} />}
     </div>

@@ -129,7 +129,7 @@ export default function DivisionPage() {
               )}
               {curStage === 'group'
                 ? <GroupsView groups={draw.data!.groups} groupEntries={draw.data!.groupEntries} matches={matches.filter(m => m.stage === 'group')} teams={tm} uid={uid} advance={d.advance_per_group} courtName={cl} />
-                : <BracketView matches={matches} teams={tm} uid={uid} courtName={cl} />}
+                : <BracketView matches={matches} teams={tm} uid={uid} courtName={cl} title={`${t.name} ${d.name} 본선`} />}
             </div>
           )
         )}

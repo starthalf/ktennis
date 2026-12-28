@@ -20,6 +20,7 @@ export default function OrgHome() {
   const today = todayKst()
   const [notice, setNotice] = useState(0)
   const [pay, setPay] = useState<MyEntry | null>(null)
+  const [rules, setRules] = useState(false)
   const { busy, run } = useAction()
 
   const banners = useLoad(() => (org ? loadBanners(org.id) : Promise.resolve([])), [org?.id])
@@ -66,7 +67,7 @@ export default function OrgHome() {
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
         </Link>
         <div className="grow"><h1 style={{ fontSize: 20, fontWeight: 900 }}>{org.code}</h1><div className="tiny" style={{ color: 'var(--sub)' }}>{org.name}</div></div>
-        <Link to={`/o/${org.code}/tournaments`} className="icon-btn" aria-label="대회 찾기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg></Link>
+        <Link to={uid ? '/me?tab=noti' : '/login'} className="icon-btn" aria-label={uid ? '알림' : '로그인'}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg></Link>
         <Link to="/" className="icon-btn" aria-label="홈"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" /></svg></Link>
       </header>
       <div className="page" style={{ gap: 24 }}>
@@ -115,11 +116,10 @@ export default function OrgHome() {
           </>
         )}
 
-        <nav className="quick" aria-label="바로가기">
-          <Link to={`/o/${org.code}/tournaments`}><span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></svg></span>대회 일정</Link>
-          <Link to={`/o/${org.code}/me`}><span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5h10M9 12h10M9 19h10" /><path d="m3 5 1 1 2-2M3 12l1 1 2-2M3 19l1 1 2-2" /></svg></span>내 신청</Link>
-          <Link to={`/o/${org.code}/ranking`}><span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M4 21V11h4v10M10 21V4h4v17M16 21v-7h4v7" /></svg></span>랭킹</Link>
+        <nav className="quick q3" aria-label="바로가기">
           <Link to={`/o/${org.code}/notices`}><span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z" /><path d="M16 9a3 3 0 0 1 0 6" /></svg></span>공지사항</Link>
+          <Link to={`/o/${org.code}/tournaments?f=done`}><span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z" /><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3" /></svg></span>지난 결과</Link>
+          <button onClick={() => setRules(true)}><span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6M8 13h8M8 17h5" /></svg></span>참가 안내</button>
         </nav>
 
         <section className="stack-lg" aria-label="접수 중인 대회">
@@ -164,6 +164,16 @@ export default function OrgHome() {
         )}
       </div>
 
+      <Sheet open={rules} onClose={() => setRules(false)}>
+        <h2 className="h2">{org.code} 참가 안내</h2>
+        <dl className="kv">
+          <dt>신청</dt><dd>파트너를 이름으로 찾거나 초대 링크를 보내요. 파트너가 수락하면 자리가 잡혀요</dd>
+          <dt>입금</dt><dd>수락 후 {org.deposit_hours}시간 안에 {org.bank_name ? `${org.bank_name} ${org.account_number}(${org.account_holder})` : '단체 계좌'}로. 입금자명은 앱이 알려 주는 대로</dd>
+          <dt>취소</dt><dd>입금 전엔 바로. 입금 후엔 대회 {org.cancel_days}일 전까지, 수수료 {won(org.refund_fee)}을 빼고 환불</dd>
+          <dt>정원</dt><dd>정원이 차면 대기 순번을 받고, 자리가 나면 순서대로 알려 드려요</dd>
+          <dt>당일</dt><dd>코트 호출 알림이 오면 5분 안에 코트로 와 주세요</dd>
+        </dl>
+      </Sheet>
       <Sheet open={!!pay} onClose={() => setPay(null)}>
         {pay && (
           <>

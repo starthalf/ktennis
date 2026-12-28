@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { useOrg } from '../lib/org'
 import { useLoad } from '../lib/hooks'
@@ -15,7 +15,8 @@ export default function Tournaments() {
   const { loading: authLoading } = useAuth()
   const { org: o } = useOrg()
   const org = o?.id ?? ''
-  const [f, setF] = useState('all')
+  const [params] = useSearchParams()
+  const [f, setF] = useState(params.get('f') ?? 'all')
   const { data, loading, error } = useLoad(async () => org
     ? (await must(supabase.from('tournaments').select('*, divisions(*)').eq('org_id', org).eq('published', true).order('created_at', { ascending: false }).limit(200))) as T[]
     : [], [org])

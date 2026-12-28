@@ -53,6 +53,7 @@ const icons = {
   trophy: <><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z" /><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3" /></>,
   rank: <path d="M4 21V11h4v10M10 21V4h4v17M16 21v-7h4v7" />,
   me: <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>,
+  mine: <><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M16 2v4M8 2v4M3 10h18M8.5 15.5l2.2 2 4.8-4.5" /></>,
 }
 export function TabBar() {
   const { org, path } = useOrg()
@@ -66,8 +67,8 @@ export function TabBar() {
     <div className="tabbar"><nav>
       {item(path(), org?.code ?? '홈', icons.home)}
       {item(path('/tournaments'), '대회', icons.trophy)}
+      {item(path('/me'), '내 대회', icons.mine)}
       {item(path('/ranking'), '랭킹', icons.rank)}
-      {item(path('/me'), 'MY', icons.me)}
     </nav></div>
   )
 }

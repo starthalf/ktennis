@@ -49,16 +49,19 @@ export default function Me() {
     if (r) await shareLink(`${location.origin}/join/${r.token}`, `${e.tournament.name} ${e.division.name} 파트너 초대`, toast)
   })
 
-  return (
-    <>
-      <TopBar back={!scoped} title={scope ? `${scope.code} MY` : 'MY'} right={<Link to="/onboarding" className="btn sm ghost">프로필</Link>} />
-      <div className="page">
+  const profileCard = (
         <div className="card">
           <div className="between">
             <div><b style={{ fontSize: 20 }}>{profile?.name}</b><div className="small">{profile?.club || '클럽 없음'} · {profile?.gender === 'F' ? '여성' : '남성'}</div></div>
           </div>
           <div className="chips">{orgs.filter(o => !scope || o.id === scope.id).map(o => <span key={o.id} className="chip">{o.code} {grades[o.id] ?? '등급 없음'}</span>)}</div>
         </div>
+  )
+  return (
+    <>
+      <TopBar back={!scoped} title={scope ? '내 대회' : 'MY'} right={<Link to="/onboarding" className="btn sm ghost">프로필</Link>} />
+      <div className="page">
+        {!scoped && profileCard}
 
         {push !== 'on' && push !== 'unsupported' && (
           <div className="card tint">
@@ -143,6 +146,7 @@ export default function Me() {
           </div>
         ))}
 
+        {scoped && <><h2 className="h2" style={{ marginTop: 8 }}>내 정보</h2>{profileCard}</>}
         <div className="stack" style={{ marginTop: 16 }}>
           {push === 'on' && <button className="small" style={{ alignSelf: 'flex-start' }} onClick={() => run(async () => { await disablePush(); setPush('off') }, '알림을 껐어요')}>알림 끄기</button>}
           <button className="small" style={{ alignSelf: 'flex-start', color: 'var(--faint)' }} onClick={() => supabase.auth.signOut()}>로그아웃</button>
