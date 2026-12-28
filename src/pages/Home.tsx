@@ -1,22 +1,20 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { useLoad } from '../lib/hooks'
 import { must, supabase } from '../lib/supabase'
 import { divisionPhase, todayKst } from '../lib/format'
 import type { Division, Match, Organization, Tournament } from '../lib/types'
-import { Empty, Spinner } from '../components/ui'
+import { Spinner } from '../components/ui'
 import { BannerCarousel, CourtLines, loadBanners } from '../components/home'
 
 type Div = Division & { tournament: Tournament }
-const days = ['일', '월', '화', '수', '목', '금', '토']
 export const addDays = (ymd: string, n: number) => new Date(Date.parse(ymd + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10)
 
-/** 앱 첫 화면: 배너 → 단체 3개 → 진행 중 → 이번 주 대회 */
+/** 앱 첫 화면: 배너 → 단체 3개 → 오늘 진행 중. 일정·랭킹은 단체 안에서만 본다 */
 export default function Home() {
   const { orgs, uid, loading } = useAuth()
   const today = todayKst()
-  const [day, setDay] = useState(today)
 
   const banners = useLoad(() => loadBanners(null), [])
   const divs = useLoad(async () => (await must(supabase.from('divisions').select('*, tournament:tournaments!inner(*)')
@@ -51,13 +49,6 @@ export default function Home() {
     })
   }, [live, progress.data])
 
-  // 이번 주: 오늘부터 7일
-  const week = Array.from({ length: 7 }, (_, i) => addDays(today, i))
-  const onDay = useMemo(() => {
-    const m = new Map<string, { t: Tournament; divs: Div[] }>()
-    for (const d of all.filter(x => x.play_date === day)) m.set(d.tournament_id, { t: d.tournament, divs: [...(m.get(d.tournament_id)?.divs ?? []), d] })
-    return [...m.values()]
-  }, [all, day])
 
   const org = (id: string) => orgs.find(o => o.id === id)
   if (loading) return <Spinner />
@@ -66,7 +57,6 @@ export default function Home() {
       <header className="between" style={{ padding: '14px 0 0' }}>
         <h1 className="brand">코트사이드<i>.</i></h1>
         <div className="row" style={{ gap: 0 }}>
-          <Link to="/tournaments" className="icon-btn" aria-label="대회 찾기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg></Link>
           <Link to={uid ? '/me?tab=noti' : '/login'} className="icon-btn" aria-label={uid ? '알림' : '로그인'}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
           </Link>
@@ -97,30 +87,6 @@ export default function Home() {
         </Link>
       ))}
 
-      <section className="stack-lg" aria-label="이번 주 대회">
-        <div className="between"><h2 className="h2">이번 주 대회</h2><Link to="/tournaments" className="small">전체 일정</Link></div>
-        <div className="day-chips">
-          {week.map((d, i) => (
-            <button key={d} className={d === day ? 'on' : ''} onClick={() => setDay(d)}>
-              <small>{i === 0 ? '오늘' : days[new Date(d + 'T00:00:00Z').getUTCDay()]}</small><b>{Number(d.slice(8))}</b>
-            </button>
-          ))}
-        </div>
-        {divs.loading ? <Spinner /> : !onDay.length ? <Empty>이날은 대회가 없어요</Empty> : (
-          <div className="stack" style={{ gap: 0 }}>
-            {onDay.map(({ t, divs: ds }) => {
-              const o = org(t.org_id)
-              return (
-                <Link key={t.id} to={`/t/${t.id}`} className="row" style={{ gap: 12, padding: '12px 0', borderBottom: '1px solid var(--line)' }}>
-                  <span className="org-tag" style={{ background: o?.color ?? 'var(--court)' }}>{o?.code}</span>
-                  <div className="grow"><b style={{ fontSize: 15 }}>{t.tier ? `[${t.tier}] ` : ''}{t.name}</b><div className="tiny" style={{ color: 'var(--sub)' }}>{ds.map(d => d.name).join(' · ')}</div></div>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--faint)" strokeWidth="2.4" strokeLinecap="round"><path d="m9 6 6 6-6 6" /></svg>
-                </Link>
-              )
-            })}
-          </div>
-        )}
-      </section>
     </div>
   )
 }

@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { useLoad } from '../lib/hooks'
 import { loadTournament } from '../lib/data'
+import { useEnterOrg } from '../lib/org'
 import { must, supabase } from '../lib/supabase'
 import { dateLabel, dateTime, divisionPhase, eventLabel, phaseLabel, phaseTone, won } from '../lib/format'
 import { Badge, ErrorBox, Spinner, TopBar } from '../components/ui'
@@ -10,6 +11,7 @@ export default function TournamentPage() {
   const { id = '' } = useParams()
   const { uid, adminOrgs } = useAuth()
   const { data, loading, error } = useLoad(() => loadTournament(id), [id])
+  useEnterOrg(data?.tournament?.org_id)
   const counts = useLoad(async () => {
     const rows = (await must(supabase.from('entries').select('division_id, status').eq('tournament_id', id).in('status', ['payment_pending', 'confirmed']))) as { division_id: string }[]
     return rows.reduce<Record<string, number>>((a, r) => ({ ...a, [r.division_id]: (a[r.division_id] ?? 0) + 1 }), {})

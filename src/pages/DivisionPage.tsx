@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { useLive, useLoad, useTick } from '../lib/hooks'
 import { loadDraw, loadTeams, loadTournament, teamMap } from '../lib/data'
+import { useEnterOrg, useOrg } from '../lib/org'
 import { must, supabase } from '../lib/supabase'
 import { dateLabel, dateTime, divisionPhase, eventLabel, isMine, phaseLabel, phaseTone, teamClub, teamName, won } from '../lib/format'
 import type { Division } from '../lib/types'
@@ -31,6 +32,8 @@ export default function DivisionPage() {
 
   const tm = useMemo(() => teamMap(teams.data ?? []), [teams.data])
   const [stage, setStage] = useState<'group' | 'bracket' | null>(null)
+  useEnterOrg(base.data?.bundle.tournament.org_id)
+  const { path } = useOrg()
 
   if (base.loading) return <Spinner />
   if (base.error || !base.data) return <><TopBar back /><ErrorBox msg={base.error ?? ''} /></>
@@ -95,7 +98,7 @@ export default function DivisionPage() {
 
             <div className="sticky-bottom">
               {myEntry ? (
-                <Link className="btn secondary" to="/me">내 신청 · {myEntry.status === 'waitlisted' ? `대기 ${myEntry.waitlist_no}번` : { partner_pending: '파트너 대기', payment_pending: '입금 대기', confirmed: '확정', cancel_requested: '환불 대기' }[myEntry.status as string] ?? ''}</Link>
+                <Link className="btn secondary" to={path('/me')}>내 신청 · {myEntry.status === 'waitlisted' ? `대기 ${myEntry.waitlist_no}번` : { partner_pending: '파트너 대기', payment_pending: '입금 대기', confirmed: '확정', cancel_requested: '환불 대기' }[myEntry.status as string] ?? ''}</Link>
               ) : ph === 'open' ? (
                 !uid ? <Link className="btn" to={`/login?next=/apply/${d.id}`}>로그인하고 신청</Link>
                 : !genderOk ? <button className="btn" disabled>{eventLabel[d.event]} 부서예요</button>

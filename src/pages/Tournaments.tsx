@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useMemo, useState } from 'react'
+import { Link, Navigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
+import { useOrg } from '../lib/org'
 import { useLoad } from '../lib/hooks'
 import { must, supabase } from '../lib/supabase'
 import { dateLabel, divisionPhase, phaseLabel, phaseTone, type Phase } from '../lib/format'
@@ -11,14 +12,13 @@ type T = Tournament & { divisions: Division[] }
 const FILTERS: [string, string][] = [['all', '전체'], ['open', '접수 중'], ['soon', '접수 예정'], ['now', '진행·마감'], ['done', '종료']]
 
 export default function Tournaments() {
-  const { orgs } = useAuth()
+  const { loading: authLoading } = useAuth()
+  const { org: o } = useOrg()
+  const org = o?.id ?? ''
   const [f, setF] = useState('all')
-  const [params] = useSearchParams()
-  const [org, setOrg] = useState('')
-  const code = params.get('org')?.toUpperCase()
-  useEffect(() => { const o = orgs.find(x => x.code === code); if (o) setOrg(o.id) }, [code, orgs])
-  const { data, loading, error } = useLoad(async () =>
-    (await must(supabase.from('tournaments').select('*, divisions(*)').eq('published', true).order('created_at', { ascending: false }).limit(200))) as T[], [])
+  const { data, loading, error } = useLoad(async () => org
+    ? (await must(supabase.from('tournaments').select('*, divisions(*)').eq('org_id', org).eq('published', true).order('created_at', { ascending: false }).limit(200))) as T[]
+    : [], [org])
 
   const groups = useMemo(() => {
     const now = Date.now()
@@ -37,24 +37,18 @@ export default function Tournaments() {
     return [...byMonth.entries()]
   }, [data, f, org])
 
+  if (!authLoading && !o) return <Navigate to="/" replace />
   return (
     <>
-      <TopBar title="대회" />
+      <TopBar title={`${o?.code ?? ''} 대회 일정`} />
       <div className="page">
-        {orgs.length > 1 && (
-          <div className="chips">
-            <button className={'chip ' + (!org ? 'on' : '')} onClick={() => setOrg('')}>전체 단체</button>
-            {orgs.map(o => <button key={o.id} className={'chip ' + (org === o.id ? 'on' : '')} onClick={() => setOrg(o.id)}>{o.code}</button>)}
-          </div>
-        )}
         <div className="chips">{FILTERS.map(([k, l]) => <button key={k} className={'chip ' + (f === k ? 'on' : '')} onClick={() => setF(k)}>{l}</button>)}</div>
         {loading ? <Spinner /> : error ? <ErrorBox msg={error} /> : !groups.length ? <Empty>대회가 없어요</Empty> : groups.map(([month, items]) => (
           <div key={month} className="stack">
             <h2 className="h2">{Number(month.slice(5))}월</h2>
             {items.map(({ t, ds, phases }) => (
               <Link key={t.id} to={`/t/${t.id}`} className="card tap">
-                <div className="between"><b className="ellipsis">{t.tier ? `[${t.tier}] ` : ''}{t.name}</b>
-                  {orgs.length > 1 && <span className="tiny">{orgs.find(o => o.id === t.org_id)?.code}</span>}</div>
+                <div className="between"><b className="ellipsis">{t.tier ? `[${t.tier}] ` : ''}{t.name}</b></div>
                 <div className="stack" style={{ gap: 6 }}>
                   {ds.map((d, i) => (
                     <div key={d.id} className="between small">

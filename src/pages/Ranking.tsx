@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useState } from 'react'
+import { Navigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
+import { useOrg } from '../lib/org'
 import { useLoad } from '../lib/hooks'
 import { must, rpc, supabase } from '../lib/supabase'
 import { Empty, ErrorBox, Spinner, TopBar } from '../components/ui'
@@ -8,29 +9,26 @@ import { Empty, ErrorBox, Spinner, TopBar } from '../components/ui'
 interface Row { user_id: string; name: string; club: string | null; total: number; events: number; rank: number }
 
 export default function Ranking() {
-  const { orgs, uid } = useAuth()
-  const [params] = useSearchParams()
-  const [org, setOrg] = useState<string>('')
-  const code = params.get('org')?.toUpperCase()
-  useEffect(() => { const o = orgs.find(x => x.code === code); if (o) setOrg(o.id) }, [code, orgs])
+  const { uid, loading } = useAuth()
+  const { org } = useOrg()
   const year = new Date().getFullYear()
   const [season, setSeason] = useState(year)
   const [div, setDiv] = useState<string>('')
   const [q, setQ] = useState('')
-  const orgId = org || orgs[0]?.id || ''
+  const orgId = org?.id ?? ''
   const names = useLoad(async () => orgId
     ? [...new Set(((await must(supabase.from('points').select('division_name').eq('org_id', orgId).eq('season', season))) as { division_name: string }[]).map(x => x.division_name))]
     : [], [orgId, season])
   const rows = useLoad(async () => orgId ? rpc<Row[]>('ranking', { p_org: orgId, p_season: season, p_division_name: div || null }) : [], [orgId, season, div])
   const list = (rows.data ?? []).filter(r => !q.trim() || (r.name + (r.club ?? '')).includes(q.trim()))
+  if (!loading && !org) return <Navigate to="/" replace />
   return (
     <>
-      <TopBar title="랭킹" right={
+      <TopBar title={`${org?.code ?? ''} 랭킹`} right={
         <select className="input" style={{ width: 110, height: 40 }} value={season} onChange={e => setSeason(Number(e.target.value))}>
           {[year, year - 1, year - 2].map(y => <option key={y} value={y}>{y}년</option>)}
         </select>} />
       <div className="page">
-        {orgs.length > 1 && <div className="chips">{orgs.map(o => <button key={o.id} className={'chip ' + (orgId === o.id ? 'on' : '')} onClick={() => { setOrg(o.id); setDiv('') }}>{o.code}</button>)}</div>}
         <div className="chips">
           <button className={'chip ' + (!div ? 'on' : '')} onClick={() => setDiv('')}>전체</button>
           {(names.data ?? []).map(n => <button key={n} className={'chip ' + (div === n ? 'on' : '')} onClick={() => setDiv(n)}>{n}</button>)}

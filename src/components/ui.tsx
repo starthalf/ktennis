@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { useOrg } from '../lib/org'
 
 // ── 토스트 ─────────────────────────────────────────
 type ToastFn = (msg: string, kind?: 'ok' | 'error') => void
@@ -54,18 +55,19 @@ const icons = {
   me: <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>,
 }
 export function TabBar() {
+  const { org, path } = useOrg()
   const item = (to: string, label: string, icon: ReactNode) => (
-    <NavLink to={to} end={to === '/'} className={({ isActive }) => (isActive ? 'active' : '')}>
+    <NavLink to={to} end={to === path()} className={({ isActive }) => (isActive ? 'active' : '')}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{icon}</svg>
       {label}
     </NavLink>
   )
   return (
     <div className="tabbar"><nav>
-      {item('/', '홈', icons.home)}
-      {item('/tournaments', '대회', icons.trophy)}
-      {item('/ranking', '랭킹', icons.rank)}
-      {item('/me', 'MY', icons.me)}
+      {item(path(), org?.code ?? '홈', icons.home)}
+      {item(path('/tournaments'), '대회', icons.trophy)}
+      {item(path('/ranking'), '랭킹', icons.rank)}
+      {item(path('/me'), 'MY', icons.me)}
     </nav></div>
   )
 }

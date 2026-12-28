@@ -1,5 +1,6 @@
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
+import { useOrg } from '../lib/org'
 import { useLoad } from '../lib/hooks'
 import { must, rpc, supabase } from '../lib/supabase'
 import { dateLabel, won } from '../lib/format'
@@ -12,6 +13,7 @@ export default function Invite() {
   const { token, entryId } = useParams()
   const { uid, profile, loading } = useAuth()
   const nav = useNavigate()
+  const { path: orgPath } = useOrg()
   const { busy, run } = useAction()
   const here = location.pathname
 
@@ -34,7 +36,7 @@ export default function Invite() {
   const done = i.status !== 'partner_pending' || (token && i.has_partner)
   const respond = (accept: boolean) => run(async () => {
     await rpc('respond_invite', token ? { p_token: token, p_accept: accept } : { p_entry: i.entry_id, p_accept: accept })
-    nav(accept ? '/' : '/me', { replace: true })
+    nav(accept ? orgPath() : orgPath('/me'), { replace: true })
   }, accept ? '수락했어요. 입금 안내를 확인해 주세요' : '거절했어요')
 
   return (

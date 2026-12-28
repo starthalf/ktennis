@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { useOrg } from '../lib/org'
 import { useAuth } from '../lib/auth'
 import { useLive, useLoad, useTick } from '../lib/hooks'
 import { must, rpc, supabase } from '../lib/supabase'
@@ -15,7 +16,12 @@ export default function Me() {
   const { uid, profile, orgs, adminOrgs, grades } = useAuth()
   const toast = useToast()
   const now = useTick(30000)
-  const [tab, setTab] = useState<'entries' | 'noti'>('entries')
+  // /o/:code/me 이면 그 단체 것만, /me(첫 화면 알림 버튼)면 전부
+  const scoped = !!useParams().code
+  const { org } = useOrg()
+  const scope = scoped ? org : null
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState<'entries' | 'noti'>(params.get('tab') === 'noti' ? 'noti' : 'entries')
   const [cancel, setCancel] = useState<MyEntry | null>(null)
   const { busy, run } = useAction()
 
@@ -23,7 +29,11 @@ export default function Me() {
     .select(TEAM_SELECT + ', division:divisions(*), tournament:tournaments(*), refund:refunds(*)')
     .or(`captain_id.eq.${uid},partner_id.eq.${uid}`).order('created_at', { ascending: false }).limit(50))) as unknown as MyEntry[], [uid])
   const notis = useLoad(async () => (await must(supabase.from('notifications').select('*').eq('user_id', uid!).order('created_at', { ascending: false }).limit(50))) as Notification[], [uid])
-  const staffOf = useLoad(async () => (await must(supabase.from('staff').select('tournament:tournaments(id, name)').eq('user_id', uid!))) as unknown as { tournament: { id: string; name: string } }[], [uid])
+  const staffOf = useLoad(async () => (await must(supabase.from('staff').select('tournament:tournaments(id, name, org_id)').eq('user_id', uid!))) as unknown as { tournament: { id: string; name: string; org_id: string } }[], [uid])
+  const myEntries = (entries.data ?? []).filter(e => !scope || e.org_id === scope.id)
+  const myStaff = (staffOf.data ?? []).filter(s => s.tournament && (!scope || s.tournament.org_id === scope.id))
+  const isAdmin = scope ? adminOrgs.includes(scope.id) : adminOrgs.length > 0
+  useEffect(() => { if (params.get('tab') === 'noti') openNoti() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useLive('me', [{ table: 'notifications', filter: `user_id=eq.${uid}` }], () => { notis.reload(); entries.reload() })
 
   const [push, setPush] = useState<string>('off')
@@ -41,13 +51,13 @@ export default function Me() {
 
   return (
     <>
-      <TopBar title="MY" right={<Link to="/onboarding" className="btn sm ghost">프로필</Link>} />
+      <TopBar back={!scoped} title={scope ? `${scope.code} MY` : 'MY'} right={<Link to="/onboarding" className="btn sm ghost">프로필</Link>} />
       <div className="page">
         <div className="card">
           <div className="between">
             <div><b style={{ fontSize: 20 }}>{profile?.name}</b><div className="small">{profile?.club || '클럽 없음'} · {profile?.gender === 'F' ? '여성' : '남성'}</div></div>
           </div>
-          <div className="chips">{orgs.map(o => <span key={o.id} className="chip">{o.code} {grades[o.id] ?? '등급 없음'}</span>)}</div>
+          <div className="chips">{orgs.filter(o => !scope || o.id === scope.id).map(o => <span key={o.id} className="chip">{o.code} {grades[o.id] ?? '등급 없음'}</span>)}</div>
         </div>
 
         {push !== 'on' && push !== 'unsupported' && (
@@ -63,18 +73,18 @@ export default function Me() {
           </div>
         )}
 
-        {(adminOrgs.length > 0 || (staffOf.data ?? []).length > 0) && (
+        {(isAdmin || myStaff.length > 0) && (
           <div className="list">
-            {adminOrgs.length > 0 && <Link to="/admin" className="between"><b>단체 관리</b><span className="small">대회 만들기 · 접수 · 대진</span></Link>}
-            {(staffOf.data ?? []).map(s => <Link key={s.tournament.id} to={`/ops/${s.tournament.id}`} className="between"><b>{s.tournament.name}</b><span className="small">현장 운영</span></Link>)}
+            {isAdmin && <Link to="/admin" className="between"><b>단체 관리</b><span className="small">대회 만들기 · 접수 · 대진</span></Link>}
+            {myStaff.map(s => <Link key={s.tournament.id} to={`/ops/${s.tournament.id}`} className="between"><b>{s.tournament.name}</b><span className="small">현장 운영</span></Link>)}
           </div>
         )}
 
         <Seg value={tab} onChange={v => (v === 'noti' ? openNoti() : setTab(v))} options={[['entries', '내 신청'], ['noti', unread ? `알림 ${unread}` : '알림']]} />
 
-        {tab === 'entries' ? (entries.loading ? <Spinner /> : !(entries.data ?? []).length ? <Empty>신청한 대회가 없어요</Empty> : (
+        {tab === 'entries' ? (entries.loading ? <Spinner /> : !myEntries.length ? <Empty>신청한 대회가 없어요</Empty> : (
           <div className="stack-lg">
-            {(entries.data ?? []).map(e => {
+            {myEntries.map(e => {
               const o = orgs.find(x => x.id === e.org_id)
               const captain = e.captain_id === uid
               const incoming = e.status === 'partner_pending' && !captain

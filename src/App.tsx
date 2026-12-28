@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './lib/auth'
+import { useOrg } from './lib/org'
 import { configured } from './lib/supabase'
 import { Spinner, TabBar } from './components/ui'
 import Home from './pages/Home'
@@ -39,7 +40,10 @@ function Gate({ children }: { children: ReactNode }) {
 export default function App() {
   const loc = useLocation()
   const wide = /^\/(hq|admin)/.test(loc.pathname)
-  const noTabs = /^\/(login|onboarding|ops|hq|admin|staff|apply|invite|join)/.test(loc.pathname)
+  const { code } = useOrg()
+  // 하단 탭은 단체 안에서만. 첫 화면과 단체 밖 MY에는 없다
+  const noTabs = !code || /^\/(login|onboarding|ops|hq|admin|staff|apply|invite|join|me)/.test(loc.pathname) || loc.pathname === '/'
+  const noPopup = /^\/(login|onboarding|ops|hq|admin|staff|__demo)/.test(loc.pathname)
   if (!configured) {
     return <div className="page"><h1 className="title">설정이 필요해요</h1><p className="sub">.env 파일에 VITE_SUPABASE_URL과 VITE_SUPABASE_ANON_KEY를 넣어 주세요.</p></div>
   }
@@ -50,10 +54,13 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/o/:code" element={<OrgHome />} />
           <Route path="/o/:code/notices" element={<Notices />} />
-          <Route path="/tournaments" element={<Tournaments />} />
+          <Route path="/o/:code/tournaments" element={<Tournaments />} />
+          <Route path="/o/:code/ranking" element={<Ranking />} />
+          <Route path="/o/:code/me" element={<Gate><Me /></Gate>} />
+          <Route path="/tournaments" element={<Navigate to="/" replace />} />
           <Route path="/t/:id" element={<TournamentPage />} />
           <Route path="/d/:id" element={<DivisionPage />} />
-          <Route path="/ranking" element={<Ranking />} />
+          <Route path="/ranking" element={<Navigate to="/" replace />} />
           <Route path="/login" element={<Login />} />
           <Route path="/onboarding" element={<Onboarding />} />
           <Route path="/me" element={<Gate><Me /></Gate>} />
@@ -71,7 +78,7 @@ export default function App() {
         </Routes>
       </Suspense>
       {!noTabs && <TabBar />}
-      {!noTabs && !/^\/__demo/.test(loc.pathname) && <AlertPopup />}
+      {!noPopup && <AlertPopup />}
     </div>
   )
 }

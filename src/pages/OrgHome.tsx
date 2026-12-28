@@ -66,7 +66,7 @@ export default function OrgHome() {
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
         </Link>
         <div className="grow"><h1 style={{ fontSize: 20, fontWeight: 900 }}>{org.code}</h1><div className="tiny" style={{ color: 'var(--sub)' }}>{org.name}</div></div>
-        <Link to={`/tournaments?org=${org.code}`} className="icon-btn" aria-label="대회 찾기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg></Link>
+        <Link to={`/o/${org.code}/tournaments`} className="icon-btn" aria-label="대회 찾기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg></Link>
         <Link to="/" className="icon-btn" aria-label="홈"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" /></svg></Link>
       </header>
       <div className="page" style={{ gap: 24 }}>
@@ -105,7 +105,7 @@ export default function OrgHome() {
                 </button>
               ))}
               {waiting.map(e => (
-                <Link key={e.id} to="/me" className="todo">
+                <Link key={e.id} to={`/o/${org.code}/me`} className="todo">
                   <span className="k">대기</span>
                   <div className="grow"><b style={{ fontSize: 14 }}>{e.partner ? `${e.partner.name} 님 수락 대기` : '파트너 초대 링크 보내기'}</b><div className="tiny" style={{ color: 'var(--sub)' }}>{e.tournament.name} · {e.division.name}</div></div>
                 </Link>
@@ -116,14 +116,14 @@ export default function OrgHome() {
         )}
 
         <nav className="quick" aria-label="바로가기">
-          <Link to={`/tournaments?org=${org.code}`}><span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></svg></span>대회 일정</Link>
-          <Link to="/me"><span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5h10M9 12h10M9 19h10" /><path d="m3 5 1 1 2-2M3 12l1 1 2-2M3 19l1 1 2-2" /></svg></span>내 신청</Link>
-          <Link to={`/ranking?org=${org.code}`}><span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M4 21V11h4v10M10 21V4h4v17M16 21v-7h4v7" /></svg></span>랭킹</Link>
+          <Link to={`/o/${org.code}/tournaments`}><span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></svg></span>대회 일정</Link>
+          <Link to={`/o/${org.code}/me`}><span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5h10M9 12h10M9 19h10" /><path d="m3 5 1 1 2-2M3 12l1 1 2-2M3 19l1 1 2-2" /></svg></span>내 신청</Link>
+          <Link to={`/o/${org.code}/ranking`}><span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M4 21V11h4v10M10 21V4h4v17M16 21v-7h4v7" /></svg></span>랭킹</Link>
           <Link to={`/o/${org.code}/notices`}><span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z" /><path d="M16 9a3 3 0 0 1 0 6" /></svg></span>공지사항</Link>
         </nav>
 
         <section className="stack-lg" aria-label="접수 중인 대회">
-          <div className="between"><h2 className="h2">접수 중인 대회</h2><Link to={`/tournaments?org=${org.code}`} className="small">전체</Link></div>
+          <div className="between"><h2 className="h2">접수 중인 대회</h2><Link to={`/o/${org.code}/tournaments`} className="small">전체</Link></div>
           {divs.loading ? <Spinner /> : !open.length ? <Empty>지금 접수 중인 대회가 없어요</Empty> : (
             <div className="hscroll">
               {open.map(d => {
@@ -152,7 +152,7 @@ export default function OrgHome() {
 
         {ranking.data && (
           <section className="stack" aria-label="랭킹">
-            <div className="between"><h2 className="h2">{ranking.data.name} 랭킹</h2><Link to={`/ranking?org=${org.code}`} className="small">{today.slice(0, 4)} 전체</Link></div>
+            <div className="between"><h2 className="h2">{ranking.data.name} 랭킹</h2><Link to={`/o/${org.code}/ranking`} className="small">{today.slice(0, 4)} 전체</Link></div>
             {ranking.data.top.map(r => (
               <div key={r.user_id} className="row" style={{ gap: 14, padding: '8px 0' }}>
                 <b className="blue num" style={{ width: 20, fontSize: 17 }}>{r.rank}</b>

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
+import { useOrg } from '../lib/org'
 import { useLoad } from '../lib/hooks'
 import { must, rpc, supabase } from '../lib/supabase'
 import { dateLabel, eventLabel, won } from '../lib/format'
@@ -13,6 +14,7 @@ export default function Apply() {
   const { divisionId = '' } = useParams()
   const { uid, profile } = useAuth()
   const nav = useNavigate()
+  const { path: orgPath } = useOrg()
   const toast = useToast()
   const [mode, setMode] = useState<'search' | 'link'>('search')
   const [q, setQ] = useState('')
@@ -47,7 +49,7 @@ export default function Apply() {
       const inv = (await must(supabase.from('entry_invites').select('token').eq('entry_id', e.id).maybeSingle())) as { token: string } | null
       if (inv) await shareLink(`${location.origin}/join/${inv.token}`, `${d.tournament.name} ${d.name} 파트너 초대`, toast)
     }
-    nav('/me', { replace: true })
+    nav(orgPath('/me'), { replace: true })
   }, partner ? '초대를 보냈어요' : '신청했어요. 파트너에게 링크를 보내 주세요')
 
   const list = (results ?? []).filter(p => !wantGender || p.gender === wantGender)
