@@ -5,6 +5,7 @@ import { must, supabase } from '../lib/supabase'
 import { dateTime } from '../lib/format'
 import type { Banner, Notice } from '../lib/types'
 import { Empty, ErrorBox, Spinner, TopBar } from '../components/ui'
+import { Icon } from '../components/icons'
 
 /** 단체 공지사항: 단체 공지(배너) + 그 단체 대회들의 공지 */
 export default function Notices() {
@@ -27,12 +28,12 @@ export default function Notices() {
     <>
       <TopBar back title={`${org?.code ?? ''} 공지사항`} />
       <div className="page">
-        {data.loading ? <Spinner /> : data.error ? <ErrorBox msg={data.error} /> : !(data.data ?? []).length ? <Empty>공지가 없어요</Empty> : (
+        {data.loading ? <Spinner /> : data.error ? <ErrorBox msg={data.error} /> : !(data.data ?? []).length ? <Empty emoji="📭">공지가 없어요</Empty> : (
           <div className="list">
             {(data.data ?? []).map(r => {
               const inner = (
                 <>
-                  <div className="between"><span className="tiny" style={{ color: 'var(--blue)', fontWeight: 700 }}>{r.from}</span><span className="tiny">{dateTime(r.at)}</span></div>
+                  <div className="between"><span className="tiny row" style={{ gap: 4, color: 'var(--blue)', fontWeight: 700 }}><Icon name="megaphone" size={14} />{r.from}</span><span className="tiny">{dateTime(r.at)}</span></div>
                   <b>{r.title}</b>
                   {r.body && <p className="small" style={{ whiteSpace: 'pre-wrap', color: 'var(--ink)' }}>{r.body}</p>}
                 </>

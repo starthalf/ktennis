@@ -289,3 +289,18 @@ textarea.input { height: auto; min-height: 96px; padding: 12px 14px; resize: ver
 .bfull .zoom button.fit { width: 52px; font-size: 13px; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
 .bfull-body { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; background: var(--bg); }
 .bfull footer { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); text-align: center; color: var(--sub); border-top: 1px solid var(--line); }
+
+/* ── 아이콘 ─────────────────────────────────────── */
+.icon-dot { flex: none; display: grid; place-items: center; border-radius: 12px; }
+.icon-dot.blue { background: var(--light); color: var(--blue); }
+.icon-dot.dark { background: var(--ink); color: #fff; }
+.icon-dot.gray { background: var(--bg); color: var(--sub); }
+.kv dt { display: flex; align-items: center; gap: 6px; }
+.kv dt svg { width: 16px; height: 16px; color: var(--faint); }
+.card-h { display: inline-flex; align-items: center; gap: 6px; }
+.card-h svg { color: var(--blue); }
+.court-chip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px 1px 5px; border-radius: 6px; background: var(--light); color: var(--blue); font-weight: 700; }
+.empty-emoji { display: block; font-size: 34px; line-height: 1; margin-bottom: 10px; }
+.live-dot:empty { width: 8px; height: 8px; padding: 0; border-radius: 50%; background: var(--blue); display: inline-block; animation: pulse 1.4s infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+.live-dot:empty::before { display: none; }

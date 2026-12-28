@@ -7,6 +7,7 @@ import { must, supabase } from '../lib/supabase'
 import { dateLabel, divisionPhase, phaseLabel, phaseTone, type Phase } from '../lib/format'
 import type { Division, Tournament } from '../lib/types'
 import { Badge, Empty, ErrorBox, Spinner, TopBar } from '../components/ui'
+import { Icon } from '../components/icons'
 
 type T = Tournament & { divisions: Division[] }
 const FILTERS: [string, string][] = [['all', '전체'], ['open', '접수 중'], ['soon', '접수 예정'], ['now', '진행·마감'], ['done', '종료']]
@@ -44,7 +45,7 @@ export default function Tournaments() {
       <TopBar back={o ? `/o/${o.code}` : '/'} title={`${o?.code ?? ''} 대회 일정`} />
       <div className="page">
         <div className="chips">{FILTERS.map(([k, l]) => <button key={k} className={'chip ' + (f === k ? 'on' : '')} onClick={() => setF(k)}>{l}</button>)}</div>
-        {loading ? <Spinner /> : error ? <ErrorBox msg={error} /> : !groups.length ? <Empty>대회가 없어요</Empty> : groups.map(([month, items]) => (
+        {loading ? <Spinner /> : error ? <ErrorBox msg={error} /> : !groups.length ? <Empty emoji="🗓️">대회가 없어요</Empty> : groups.map(([month, items]) => (
           <div key={month} className="stack">
             <h2 className="h2">{Number(month.slice(5))}월</h2>
             {items.map(({ t, ds, phases }) => (
@@ -53,7 +54,7 @@ export default function Tournaments() {
                 <div className="stack" style={{ gap: 6 }}>
                   {ds.map((d, i) => (
                     <div key={d.id} className="between small">
-                      <span className="ellipsis">{d.name} · {dateLabel(d.play_date)}</span>
+                      <span className="ellipsis row" style={{ gap: 6 }}><Icon name="calendar" size={15} style={{ color: 'var(--faint)' }} />{d.name} · {dateLabel(d.play_date)}</span>
                       <Badge tone={phaseTone[phases[i]]}>{phaseLabel[phases[i]]}</Badge>
                     </div>
                   ))}

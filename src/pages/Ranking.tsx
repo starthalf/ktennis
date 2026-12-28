@@ -34,11 +34,11 @@ export default function Ranking() {
           {(names.data ?? []).map(n => <button key={n} className={'chip ' + (div === n ? 'on' : '')} onClick={() => setDiv(n)}>{n}</button>)}
         </div>
         <input className="input" placeholder="이름으로 찾기" value={q} onChange={e => setQ(e.target.value)} />
-        {rows.loading ? <Spinner /> : rows.error ? <ErrorBox msg={rows.error} /> : !list.length ? <Empty>아직 포인트가 없어요</Empty> : (
+        {rows.loading ? <Spinner /> : rows.error ? <ErrorBox msg={rows.error} /> : !list.length ? <Empty emoji="🏅">아직 포인트가 없어요</Empty> : (
           <div className="list">
             {list.slice(0, 200).map(r => (
               <div key={r.user_id} className="row" style={r.user_id === uid ? { background: 'var(--light)' } : undefined}>
-                <b className="num" style={{ width: 32, color: r.rank <= 3 ? 'var(--blue)' : undefined }}>{r.rank}</b>
+                <b className="num" style={{ width: 32, fontSize: r.rank <= 3 ? 22 : undefined, color: r.rank <= 3 ? 'var(--blue)' : undefined }}>{['🥇', '🥈', '🥉'][r.rank - 1] ?? r.rank}</b>
                 <div className="grow"><div style={{ fontWeight: 600 }}>{r.name}</div><div className="tiny">{r.club ?? ''} · {r.events}개 대회</div></div>
                 <b className="num blue">{r.total}</b>
               </div>

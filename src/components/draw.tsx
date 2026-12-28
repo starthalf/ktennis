@@ -4,6 +4,7 @@ import { groupStandings, roundName, type MatchLite } from '../lib/domain'
 import { BracketFull } from './bracket'
 import type { Court, Group, GroupEntry, Match, Team, Venue } from '../lib/types'
 import { Badge, Empty } from './ui'
+import { Icon } from './icons'
 
 export const courtLabel = (courts: Court[], venues: Venue[], id: string | null) => {
   if (!id) return null
@@ -47,7 +48,7 @@ export function MatchCard({ m, teams, courtName, uid, now = Date.now(), label, o
     <div className={'match ' + (mine ? 'mine' : '')} onClick={onClick} role={onClick ? 'button' : undefined}>
       <div className="meta">
         <span>{label ?? `${m.match_no}번`}</span>
-        {courtName && <><span>·</span><span>{courtName}</span></>}
+        {courtName && <span className="court-chip"><Icon name="court" size={13} />{courtName}</span>}
         <span className="grow" />
         {statusBadge(m, now)}
       </div>

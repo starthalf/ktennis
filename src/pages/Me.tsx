@@ -9,6 +9,7 @@ import { dateLabel, dateTime, remain, statusLabel, statusTone, teamName, won } f
 import { disablePush, enablePush, needsInstallForPush, pushState } from '../lib/push'
 import type { Division, Notification, Refund, Team, Tournament } from '../lib/types'
 import { Badge, CopyButton, Empty, Field, Seg, Sheet, Spinner, TopBar, shareLink, useAction, useToast } from '../components/ui'
+import { Icon } from '../components/icons'
 
 type MyEntry = Team & { division: Division; tournament: Tournament; refund: Refund | null }
 
@@ -85,7 +86,7 @@ export default function Me() {
 
         <Seg value={tab} onChange={v => (v === 'noti' ? openNoti() : setTab(v))} options={[['entries', '내 신청'], ['noti', unread ? `알림 ${unread}` : '알림']]} />
 
-        {tab === 'entries' ? (entries.loading ? <Spinner /> : !myEntries.length ? <Empty>신청한 대회가 없어요</Empty> : (
+        {tab === 'entries' ? (entries.loading ? <Spinner /> : !myEntries.length ? <Empty emoji="🙌">신청한 대회가 없어요</Empty> : (
           <div className="stack-lg">
             {myEntries.map(e => {
               const o = orgs.find(x => x.id === e.org_id)
@@ -97,8 +98,8 @@ export default function Me() {
                     <Badge tone={statusTone[e.status]}>{incoming ? '초대 받음' : e.status === 'waitlisted' ? `대기 ${e.waitlist_no}번` : statusLabel[e.status]}</Badge>
                     <span className="tiny">{dateLabel(e.division.play_date)}</span>
                   </div>
-                  <Link to={`/d/${e.division_id}`}><b>{e.tournament.name} · {e.division.name}</b></Link>
-                  <span className="small">{e.partner_id ? teamName(e) : `${e.captain?.name} · 파트너 미정`}</span>
+                  <Link to={`/d/${e.division_id}`} className="row" style={{ gap: 6 }}><Icon name="trophy" size={17} style={{ color: 'var(--blue)' }} /><b>{e.tournament.name} · {e.division.name}</b></Link>
+                  <span className="small row" style={{ gap: 6 }}><Icon name="users" size={15} />{e.partner_id ? teamName(e) : `${e.captain?.name} · 파트너 미정`}</span>
 
                   {e.status === 'partner_pending' && captain && (
                     <div className="stack">
@@ -113,10 +114,10 @@ export default function Me() {
                   {e.status === 'payment_pending' && (
                     <div className="stack">
                       <dl className="kv">
-                        <dt>계좌</dt><dd>{o?.bank_name} {o?.account_number}</dd>
-                        <dt>금액</dt><dd>{won(e.amount)}</dd>
-                        <dt>입금자명</dt><dd className="blue">{e.deposit_name}</dd>
-                        <dt>마감</dt><dd className="red">{e.deadline && `${dateTime(e.deadline)} (${remain(e.deadline, now)} 남음)`}</dd>
+                        <dt><Icon name="bank" />계좌</dt><dd>{o?.bank_name} {o?.account_number}</dd>
+                        <dt><Icon name="won" />금액</dt><dd>{won(e.amount)}</dd>
+                        <dt><Icon name="invite" />입금자명</dt><dd className="blue">{e.deposit_name}</dd>
+                        <dt><Icon name="clock" />마감</dt><dd className="red">{e.deadline && `${dateTime(e.deadline)} (${remain(e.deadline, now)} 남음)`}</dd>
                       </dl>
                       <div className="btn-row">
                         <CopyButton text={`${o?.bank_name} ${o?.account_number} ${e.amount}원 입금자명 ${e.deposit_name}`} label="전부 복사" />

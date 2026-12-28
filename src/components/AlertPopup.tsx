@@ -55,21 +55,21 @@ export default function AlertPopup() {
     const left = m.called_at ? Math.max(0, 5 - Math.floor((now - new Date(m.called_at).getTime()) / 60000)) : 5
     body = (
       <>
-        <div className="between"><span className="badge" style={{ background: org?.color ?? 'var(--blue)', color: '#fff' }}>{org?.code} · 코트 호출</span>{counter}</div>
+        <div className="between"><span className="badge" style={{ background: org?.color ?? 'var(--blue)', color: '#fff' }}>📣 {org?.code} · 코트 호출</span>{counter}</div>
         <div className="stack" style={{ gap: 4 }}><span className="sub">지금 코트로 와 주세요</span><span className="big">{court?.label ?? '코트'}</span></div>
         <dl className="kv" style={{ gridTemplateColumns: '56px 1fr', fontSize: 14 }}>
           <dt>경기</dt><dd>{mine2?.tournament.name} {mine2?.division.name} · {m.stage === 'group' ? '예선' : '본선'} {m.match_no}번</dd>
           <dt>상대</dt><dd>{opp ? [opp.captain?.name, opp.partner?.name].filter(Boolean).join(' · ') : '미정'}</dd>
           {venue && <><dt>장소</dt><dd>{venue.name}</dd></>}
         </dl>
-        <div className="card tint" style={{ padding: '12px 14px' }}><b className="blue">{left}분 안에 도착해 주세요</b></div>
+        <div className="card tint" style={{ padding: '12px 14px' }}><b className="blue">⏱️ {left}분 안에 도착해 주세요</b></div>
         <div className="btn-row"><button className="btn ghost" onClick={() => go(`/d/${m.division_id}?tab=draw`)}>대진 보기</button><button className="btn" onClick={close}>확인</button></div>
       </>
     )
   } else if (it.kind === 'invite' && entry) {
     body = (
       <>
-        <div className="between"><span className="badge" style={{ background: org?.color ?? 'var(--blue)', color: '#fff' }}>{org?.code} · 파트너 초대</span>{counter}</div>
+        <div className="between"><span className="badge" style={{ background: org?.color ?? 'var(--blue)', color: '#fff' }}>🤝 {org?.code} · 파트너 초대</span>{counter}</div>
         <b style={{ fontSize: 22, letterSpacing: '-0.02em' }}>{entry.captain?.name} 님이<br />파트너로 초대했어요</b>
         <span className="sub">{entry.tournament.name} · {entry.division.name}</span>
         <div className="btn-row">
@@ -82,7 +82,7 @@ export default function AlertPopup() {
   } else if (it.kind === 'pay' && entry) {
     body = (
       <>
-        <div className="between"><span className="badge" style={{ background: org?.color ?? 'var(--blue)', color: '#fff' }}>{org?.code} · 입금 대기</span>{counter}</div>
+        <div className="between"><span className="badge" style={{ background: org?.color ?? 'var(--blue)', color: '#fff' }}>💳 {org?.code} · 입금 대기</span>{counter}</div>
         <b style={{ fontSize: 22, letterSpacing: '-0.02em' }}>{entry.deadline ? `${remain(entry.deadline, now)} 안에` : ''}<br />입금해 주세요</b>
         <dl className="kv" style={{ gridTemplateColumns: '64px 1fr', fontSize: 14 }}>
           <dt>대회</dt><dd>{entry.tournament.name} {entry.division.name}</dd>

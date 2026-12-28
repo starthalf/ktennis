@@ -7,6 +7,7 @@ import { TEAM_SELECT, loadDraw, playersOf, teamMap } from '../lib/data'
 import { buildQueue, type QueueMatch } from '../lib/domain'
 import { todayKst } from '../lib/format'
 import type { Banner, Court, Division, Match, Team, Tournament, Venue } from '../lib/types'
+import { Icon } from './icons'
 
 /** 코트 라인 그림 (카드 뒤 장식) */
 export function CourtLines({ color = '#fff', opacity = 0.25, style }: { color?: string; opacity?: number; style?: React.CSSProperties }) {
@@ -141,11 +142,11 @@ export function LiveCard({ m, ahead, data, uid, now, entry, then }: {
       </div>
       <div className="stack" style={{ gap: 2, position: 'relative' }}>
         <span className="muted2">{head}</span>
-        <span className="big">{big}</span>
+        <span className="big row" style={{ gap: 8 }}><Icon name={called ? 'zap' : 'court'} size={26} stroke={2.4} />{big}</span>
         <span style={{ fontSize: 14, color: 'rgba(255,255,255,.85)' }}>{m.stage === 'group' ? '예선' : '본선'} {m.match_no}번 · vs {oppName}</span>
       </div>
       <div className="foot" style={{ position: 'relative' }}>
-        <span className="muted2 grow">{then ? `다음 경기 · ${then.m.stage === 'group' ? '예선' : '본선'} ${then.m.match_no}번${then.ahead >= 0 ? ` · 앞에 ${then.ahead}경기` : ''}` : '오늘 남은 경기 없음'}</span>
+        <span className="muted2 grow row" style={{ gap: 5 }}><Icon name="clock" size={14} />{then ? `다음 경기 · ${then.m.stage === 'group' ? '예선' : '본선'} ${then.m.match_no}번${then.ahead >= 0 ? ` · 앞에 ${then.ahead}경기` : ''}` : '오늘 남은 경기 없음'}</span>
         <b style={{ fontSize: 13 }}>대진표 →</b>
       </div>
     </Link>

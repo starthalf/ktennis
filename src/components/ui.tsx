@@ -77,7 +77,7 @@ export function TabBar() {
 
 // ── 조각 ───────────────────────────────────────────
 export const Spinner = () => <div className="spinner" />
-export const Empty = ({ children }: { children: ReactNode }) => <div className="empty">{children}</div>
+export const Empty = ({ children, emoji = '🎾' }: { children: ReactNode; emoji?: string }) => <div className="empty"><span className="empty-emoji" aria-hidden="true">{emoji}</span>{children}</div>
 export const Badge = ({ tone = '', children }: { tone?: string; children: ReactNode }) => <span className={'badge ' + tone}>{children}</span>
 export const ErrorBox = ({ msg }: { msg: string }) => <div className="empty red">{msg}</div>
 

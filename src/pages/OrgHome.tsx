@@ -8,6 +8,7 @@ import type { Division, Tournament, Venue } from '../lib/types'
 import { CopyButton, Empty, Sheet, Spinner, useAction } from '../components/ui'
 import { LiveCard, loadBanners, useMine, type MyEntry } from '../components/home'
 import { addDays } from './Home'
+import { Icon, IconDot } from '../components/icons'
 
 type Div = Division & { tournament: Tournament }
 
@@ -73,7 +74,7 @@ export default function OrgHome() {
       <div className="page" style={{ gap: 24 }}>
         {b && (
           <Link to={b.link_url && !/^https?:/.test(b.link_url) ? b.link_url : `/o/${org.code}/notices`} className="notice-bar">
-            <span className="k">{b.kind === 'ad' ? '광고' : '공지'}</span>
+            <Icon name={b.kind === 'ad' ? 'gift' : 'megaphone'} size={17} style={{ color: 'var(--blue)' }} /><span className="k">{b.kind === 'ad' ? '광고' : '공지'}</span>
             <span className="t">{b.title}</span>
             {(banners.data ?? []).length > 1 && (
               <button className="tiny" aria-label="다음 공지" onClick={e => { e.preventDefault(); setNotice(n => n + 1) }}>{(notice % banners.data!.length) + 1}/{banners.data!.length}</button>
@@ -84,30 +85,30 @@ export default function OrgHome() {
         {hasMyZone && (
           <>
             <section className="stack" aria-label="참가 중인 대회" style={{ gap: 10 }}>
-              <h2 className="h2">참가 중인 대회</h2>
+              <h2 className="h2 row" style={{ gap: 6 }}><span className="live-dot" />참가 중인 대회</h2>
               {next.length > 0 && todayData.data && (
                 <LiveCard m={next[0].m} ahead={next[0].ahead} then={next[1]} data={todayData.data} uid={uid} now={now} entry={entryOf(next[0].m)} />
               )}
               {todayEntries.length > 0 && !next.length && todayData.data && (
-                <Link to={`/d/${todayEntries[0].division_id}?tab=draw`} className="todo"><span className="k">오늘</span><b className="grow">오늘 남은 경기가 없어요</b><span className="small blue">대진표</span></Link>
+                <Link to={`/d/${todayEntries[0].division_id}?tab=draw`} className="todo"><IconDot name="check" tone="gray" /><b className="grow">오늘 남은 경기가 없어요</b><span className="small blue">대진표</span></Link>
               )}
               {invites.map(e => (
                 <div key={e.id} className="todo">
-                  <span className="k">초대</span>
+                  <IconDot name="invite" />
                   <div className="grow"><b style={{ fontSize: 14 }}>{e.captain?.name} 님의 파트너 초대</b><div className="tiny" style={{ color: 'var(--sub)' }}>{e.tournament.name} · {e.division.name}</div></div>
                   <button className="btn sm" disabled={busy} onClick={() => run(() => rpc('respond_invite', { p_entry: e.id, p_accept: true }).then(mine.reload), '수락했어요')}>수락</button>
                 </div>
               ))}
               {payments.map(e => (
                 <button key={e.id} className="todo" style={{ textAlign: 'left' }} onClick={() => setPay(e)}>
-                  <span className="k">할 일</span>
+                  <IconDot name="bank" />
                   <div className="grow"><b style={{ fontSize: 14 }}>입금 대기 · {e.deadline ? remain(e.deadline, now) + ' 남음' : ''}</b><div className="tiny" style={{ color: 'var(--sub)' }}>{e.tournament.name} {e.division.name} · {won(e.amount)}</div></div>
                   <span className="small blue" style={{ fontWeight: 700 }}>입금 정보</span>
                 </button>
               ))}
               {waiting.map(e => (
                 <Link key={e.id} to={`/o/${org.code}/me`} className="todo">
-                  <span className="k">대기</span>
+                  <IconDot name="hourglass" tone="gray" />
                   <div className="grow"><b style={{ fontSize: 14 }}>{e.partner ? `${e.partner.name} 님 수락 대기` : '파트너 초대 링크 보내기'}</b><div className="tiny" style={{ color: 'var(--sub)' }}>{e.tournament.name} · {e.division.name}</div></div>
                 </Link>
               ))}
@@ -123,8 +124,8 @@ export default function OrgHome() {
         </nav>
 
         <section className="stack-lg" aria-label="접수 중인 대회">
-          <div className="between"><h2 className="h2">접수 중인 대회</h2><Link to={`/o/${org.code}/tournaments`} className="small">전체</Link></div>
-          {divs.loading ? <Spinner /> : !open.length ? <Empty>지금 접수 중인 대회가 없어요</Empty> : (
+          <div className="between"><h2 className="h2">🎾 접수 중인 대회</h2><Link to={`/o/${org.code}/tournaments`} className="small">전체</Link></div>
+          {divs.loading ? <Spinner /> : !open.length ? <Empty emoji="🗓️">지금 접수 중인 대회가 없어요</Empty> : (
             <div className="hscroll">
               {open.map(d => {
                 const ph = divisionPhase(d, now)
@@ -139,7 +140,8 @@ export default function OrgHome() {
                     </div>
                     <div className="body">
                       <b style={{ fontSize: 16 }} className="ellipsis">{d.tournament.name} {d.name}</b>
-                      <span className="small ellipsis">{dateLabel(d.play_date)}{v ? ` · ${v.name}` : ''}</span>
+                      <span className="small ellipsis row" style={{ gap: 4 }}><Icon name="calendar" size={14} />{dateLabel(d.play_date)}</span>
+                      {v && <span className="small ellipsis row" style={{ gap: 4 }}><Icon name="pin" size={14} />{v.name}</span>}
                       <div className="bar4"><div style={{ width: Math.min(100, Math.round((n / d.capacity) * 100)) + '%' }} /></div>
                       <span className="tiny" style={{ color: 'var(--sub)' }}>{n}/{d.capacity}팀 접수</span>
                     </div>
@@ -152,10 +154,10 @@ export default function OrgHome() {
 
         {ranking.data && (
           <section className="stack" aria-label="랭킹">
-            <div className="between"><h2 className="h2">{ranking.data.name} 랭킹</h2><Link to={`/o/${org.code}/ranking`} className="small">{today.slice(0, 4)} 전체</Link></div>
+            <div className="between"><h2 className="h2">🏆 {ranking.data.name} 랭킹</h2><Link to={`/o/${org.code}/ranking`} className="small">{today.slice(0, 4)} 전체</Link></div>
             {ranking.data.top.map(r => (
               <div key={r.user_id} className="row" style={{ gap: 14, padding: '8px 0' }}>
-                <b className="blue num" style={{ width: 20, fontSize: 17 }}>{r.rank}</b>
+                <b className="num" style={{ width: 24, fontSize: 20 }}>{['🥇', '🥈', '🥉'][r.rank - 1] ?? r.rank}</b>
                 <div className="grow"><b>{r.name}</b><div className="tiny" style={{ color: 'var(--sub)' }}>{r.club}</div></div>
                 <b className="num">{r.total.toLocaleString()}</b>
               </div>
@@ -167,11 +169,11 @@ export default function OrgHome() {
       <Sheet open={rules} onClose={() => setRules(false)}>
         <h2 className="h2">{org.code} 참가 안내</h2>
         <dl className="kv">
-          <dt>신청</dt><dd>파트너를 이름으로 찾거나 초대 링크를 보내요. 파트너가 수락하면 자리가 잡혀요</dd>
-          <dt>입금</dt><dd>수락 후 {org.deposit_hours}시간 안에 {org.bank_name ? `${org.bank_name} ${org.account_number}(${org.account_holder})` : '단체 계좌'}로. 입금자명은 앱이 알려 주는 대로</dd>
-          <dt>취소</dt><dd>입금 전엔 바로. 입금 후엔 대회 {org.cancel_days}일 전까지, 수수료 {won(org.refund_fee)}을 빼고 환불</dd>
-          <dt>정원</dt><dd>정원이 차면 대기 순번을 받고, 자리가 나면 순서대로 알려 드려요</dd>
-          <dt>당일</dt><dd>코트 호출 알림이 오면 5분 안에 코트로 와 주세요</dd>
+          <dt>🤝 신청</dt><dd>파트너를 이름으로 찾거나 초대 링크를 보내요. 파트너가 수락하면 자리가 잡혀요</dd>
+          <dt>💳 입금</dt><dd>수락 후 {org.deposit_hours}시간 안에 {org.bank_name ? `${org.bank_name} ${org.account_number}(${org.account_holder})` : '단체 계좌'}로. 입금자명은 앱이 알려 주는 대로</dd>
+          <dt>↩️ 취소</dt><dd>입금 전엔 바로. 입금 후엔 대회 {org.cancel_days}일 전까지, 수수료 {won(org.refund_fee)}을 빼고 환불</dd>
+          <dt>⏳ 정원</dt><dd>정원이 차면 대기 순번을 받고, 자리가 나면 순서대로 알려 드려요</dd>
+          <dt>📣 당일</dt><dd>코트 호출 알림이 오면 5분 안에 코트로 와 주세요</dd>
         </dl>
       </Sheet>
       <Sheet open={!!pay} onClose={() => setPay(null)}>

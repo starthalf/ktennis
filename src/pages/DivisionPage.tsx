@@ -9,6 +9,7 @@ import { dateLabel, dateTime, divisionPhase, eventLabel, isMine, phaseLabel, pha
 import type { Division } from '../lib/types'
 import { Badge, Empty, ErrorBox, Seg, Spinner, Tabs, TopBar } from '../components/ui'
 import { BracketView, CourtsView, GroupsView, Progress, courtLabel } from '../components/draw'
+import { Icon } from '../components/icons'
 
 type Tab = 'info' | 'teams' | 'draw' | 'courts'
 
@@ -65,7 +66,7 @@ export default function DivisionPage() {
           <>
             {notices.slice(0, 2).map(n => (
               <div key={n.id} className="card tint">
-                <div className="between"><b>{n.title}</b><span className="tiny">{dateTime(n.created_at)}</span></div>
+                <div className="between"><b className="card-h">📣 {n.title}</b><span className="tiny">{dateTime(n.created_at)}</span></div>
                 {n.body && <p className="small" style={{ whiteSpace: 'pre-wrap', color: 'var(--ink)' }}>{n.body}</p>}
               </div>
             ))}
@@ -75,22 +76,22 @@ export default function DivisionPage() {
               <p className="sub">{eventLabel[d.event]}{d.allowed_grades?.length ? ` · ${d.allowed_grades.join('·')}` : ''}</p>
             </div>
             <dl className="kv">
-              <dt>일시</dt><dd>{dateLabel(d.play_date)}{d.start_time ? ' ' + d.start_time.slice(0, 5) : ''}</dd>
-              <dt>장소</dt><dd>{venue(d.group_venue_id)?.name ?? bundle.venues[0]?.name ?? '추후 공지'}
+              <dt><Icon name="calendar" />일시</dt><dd>{dateLabel(d.play_date)}{d.start_time ? ' ' + d.start_time.slice(0, 5) : ''}</dd>
+              <dt><Icon name="pin" />장소</dt><dd>{venue(d.group_venue_id)?.name ?? bundle.venues[0]?.name ?? '추후 공지'}
                 {d.bracket_venue_id && d.bracket_venue_id !== d.group_venue_id && <div className="small">본선 {venue(d.bracket_venue_id)?.name}</div>}</dd>
-              <dt>참가비</dt><dd>팀당 {won(d.fee)}</dd>
-              <dt>접수</dt><dd className="num">{confirmed.length + pending.length}/{d.capacity}팀{waitlist.length ? ` · 대기 ${waitlist.length}` : ''}
+              <dt><Icon name="won" />참가비</dt><dd>팀당 {won(d.fee)}</dd>
+              <dt><Icon name="users" />접수</dt><dd className="num">{confirmed.length + pending.length}/{d.capacity}팀{waitlist.length ? ` · 대기 ${waitlist.length}` : ''}
                 <div className="small">{dateTime(d.entry_opens_at)} ~ {dateTime(d.entry_closes_at)}</div></dd>
-              <dt>경기</dt><dd>{d.games_to}게임 · {d.tiebreak_at}:{d.tiebreak_at} 타이브레이크<div className="small">예선 {d.group_size}팀 조 · 조 {d.advance_per_group}위까지 본선</div></dd>
-              {d.eligibility_note && <><dt>자격</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{d.eligibility_note}</dd></>}
+              <dt><Icon name="ball" />경기</dt><dd>{d.games_to}게임 · {d.tiebreak_at}:{d.tiebreak_at} 타이브레이크<div className="small">예선 {d.group_size}팀 조 · 조 {d.advance_per_group}위까지 본선</div></dd>
+              {d.eligibility_note && <><dt><Icon name="rules" />자격</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{d.eligibility_note}</dd></>}
             </dl>
-            {t.prize && <div className="card"><b>상금</b><p className="small" style={{ whiteSpace: 'pre-wrap', color: 'var(--ink)' }}>{t.prize}</p></div>}
+            {t.prize && <div className="card"><b className="card-h">🏆 상금</b><p className="small" style={{ whiteSpace: 'pre-wrap', color: 'var(--ink)' }}>{t.prize}</p></div>}
             <div className="card">
-              <b>포인트</b>
+              <b className="card-h">⭐ 랭킹 포인트</b>
               <div className="chips">{Object.entries(t.points).map(([k, v]) => <span key={k} className="chip">{k} <b className="blue">{v}</b></span>)}</div>
             </div>
             <div className="card">
-              <b>취소·환불</b>
+              <b className="card-h"><Icon name="rules" />취소·환불</b>
               <p className="small">대회 {org?.cancel_days ?? 7}일 전까지 취소할 수 있어요. 입금 후 취소하면 {won(org?.refund_fee ?? 1000)}을 빼고 돌려드려요.
                 입금 마감은 신청 후 {org?.deposit_hours ?? 12}시간이에요.</p>
             </div>
