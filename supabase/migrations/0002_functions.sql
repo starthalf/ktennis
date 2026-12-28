@@ -1,0 +1,972 @@
+-- 0002: 함수와 RPC
+-- 모든 쓰기 규칙은 여기서 검사합니다. 화면은 이 함수들만 부릅니다.
+
+-- ── 권한 도우미 ──────────────────────────────────────
+create or replace function public.is_platform_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select is_platform_admin from profiles where id = auth.uid()), false)
+$$;
+
+create or replace function public.is_org_admin(p_org uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_platform_admin()
+      or exists (select 1 from org_admins where org_id = p_org and user_id = auth.uid())
+$$;
+
+create or replace function public.is_tournament_admin(p_t uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from tournaments t where t.id = p_t and public.is_org_admin(t.org_id))
+$$;
+
+create or replace function public.is_staff(p_t uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_tournament_admin(p_t)
+      or exists (select 1 from staff where tournament_id = p_t and user_id = auth.uid())
+$$;
+
+create or replace function public.tournament_visible(p_t uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from tournaments where id = p_t and published) or public.is_staff(p_t)
+$$;
+
+-- ── 공통 도우미 ──────────────────────────────────────
+create or replace function public.touch_updated_at() returns trigger
+language plpgsql as $$ begin new.updated_at := now(); return new; end $$;
+
+create trigger entries_touch before update on public.entries
+  for each row execute function public.touch_updated_at();
+create trigger matches_touch before update on public.matches
+  for each row execute function public.touch_updated_at();
+
+-- 대회를 만들면 운영진 초대 토큰도 만든다
+create or replace function public.tournament_after_insert() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into tournament_secrets (tournament_id) values (new.id) on conflict do nothing;
+  return new;
+end $$;
+create trigger tournaments_secret after insert on public.tournaments
+  for each row execute function public.tournament_after_insert();
+
+-- 플랫폼 관리자 표시는 본인이 바꿀 수 없다 (SQL 편집기에서만)
+create or replace function public.profiles_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.is_platform_admin is distinct from old.is_platform_admin
+     and auth.uid() is not null and not public.is_platform_admin() then
+    raise exception '권한이 없어요';
+  end if;
+  return new;
+end $$;
+create trigger profiles_guard before update on public.profiles
+  for each row execute function public.profiles_guard();
+
+create or replace function public.notify(p_user uuid, p_kind text, p_title text, p_body text, p_url text)
+returns void language sql security definer set search_path = public as $$
+  insert into notifications (user_id, kind, title, body, url)
+  select p_user, p_kind, p_title, p_body, p_url where p_user is not null
+$$;
+
+create or replace function public.notify_entry(p_entry uuid, p_kind text, p_title text, p_body text, p_url text)
+returns void language plpgsql security definer set search_path = public as $$
+declare e entries;
+begin
+  select * into e from entries where id = p_entry;
+  perform public.notify(e.captain_id, p_kind, p_title, p_body, p_url);
+  if e.partner_id is not null then
+    perform public.notify(e.partner_id, p_kind, p_title, p_body, p_url);
+  end if;
+end $$;
+
+create or replace function public.entry_label(p_entry uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select coalesce(c.name, '') || coalesce(' · ' || p.name, '')
+  from entries e join profiles c on c.id = e.captain_id
+  left join profiles p on p.id = e.partner_id
+  where e.id = p_entry
+$$;
+
+-- 점수가 규칙에 맞는지 (6게임, 5:5 타이브레이크면 6:5로 끝남 / 6:6 타이브레이크면 7:6)
+create or replace function public.valid_score(p_to int, p_tb int, a int, b int) returns boolean
+language sql immutable as $$
+  select case
+    when a is null or b is null or a < 0 or b < 0 or a = b then false
+    when p_tb = p_to - 1 then greatest(a,b) = p_to and least(a,b) <= p_to - 1
+    else (greatest(a,b) = p_to and least(a,b) <= p_to - 2)
+      or (greatest(a,b) = p_to + 1 and least(a,b) in (p_to - 1, p_to))
+  end
+$$;
+
+-- ── 신청 자격 ────────────────────────────────────────
+create or replace function public.check_eligible(p_division uuid, p_user uuid, p_role text, p_exclude uuid default null)
+returns void language plpgsql stable security definer set search_path = public as $$
+declare d divisions; t tournaments; pr profiles; g text;
+begin
+  select * into d from divisions where id = p_division;
+  select * into t from tournaments where id = d.tournament_id;
+  select * into pr from profiles where id = p_user;
+  if pr.id is null then raise exception '프로필을 먼저 만들어 주세요'; end if;
+  if d.event = 'WD' and pr.gender <> 'F' then raise exception '% 님은 여자 복식에 나갈 수 없어요', pr.name; end if;
+  if d.event = 'MD' and pr.gender <> 'M' then raise exception '% 님은 남자 복식에 나갈 수 없어요', pr.name; end if;
+  if d.allowed_grades is not null and array_length(d.allowed_grades, 1) > 0 then
+    select grade into g from profile_grades where user_id = p_user and org_id = t.org_id;
+    if g is null or not (g = any(d.allowed_grades)) then
+      raise exception '% 님 등급(%)으로는 이 부서에 나갈 수 없어요', pr.name, coalesce(g, '미입력');
+    end if;
+  end if;
+  if exists (
+    select 1 from entries e
+    where e.division_id = p_division
+      and e.id is distinct from p_exclude
+      and e.status not in ('expired','cancelled','refunded')
+      -- 받기 전인 초대는 막지 않는다 (여러 명이 같은 사람을 초대할 수 있음)
+      and (e.captain_id = p_user or (e.partner_id = p_user and e.status <> 'partner_pending'))
+  ) then
+    raise exception '% 님은 이미 이 부서에 신청했어요', pr.name;
+  end if;
+end $$;
+
+create or replace function public.division_open(d divisions) returns boolean
+language sql stable as $$
+  select now() between d.entry_opens_at and d.entry_closes_at
+$$;
+
+-- 입금자명: 신청자 이름 + 숫자 2자리 (단체 안에서 겹치지 않게)
+create or replace function public.make_deposit_name(p_org uuid, p_user uuid) returns text
+language plpgsql security definer set search_path = public as $$
+declare base text; cand text; i int := 0;
+begin
+  select regexp_replace(name, '\s', '', 'g') into base from profiles where id = p_user;
+  loop
+    i := i + 1;
+    cand := base || lpad((floor(random() * case when i < 60 then 90 else 900 end) + 10)::int::text, 2, '0');
+    exit when not exists (
+      select 1 from entries
+      where org_id = p_org and deposit_name = cand
+        and status in ('payment_pending','confirmed','waitlisted','partner_pending','cancel_requested')
+    );
+    if i > 200 then raise exception '입금자명을 만들지 못했어요'; end if;
+  end loop;
+  return cand;
+end $$;
+
+-- 자리를 잡거나 대기 순번을 준다 (부서 행을 잠가서 동시에 들어와도 정원을 넘지 않게)
+create or replace function public.allocate_seat(p_entry uuid) returns entries
+language plpgsql security definer set search_path = public as $$
+declare e entries; d divisions; o organizations; taken int; n int;
+begin
+  select * into e from entries where id = p_entry;
+  select * into d from divisions where id = e.division_id for update;
+  select * into o from organizations where id = e.org_id;
+  select count(*) into taken from entries
+    where division_id = d.id and status in ('payment_pending','confirmed') and id <> e.id;
+  if taken < d.capacity then
+    if e.amount = 0 then
+      update entries set status = 'confirmed', confirmed_at = now(), deadline = null, waitlist_no = null
+        where id = e.id returning * into e;
+      perform public.notify_entry(e.id, 'confirmed', '참가 확정', d.name || ' 참가가 확정됐어요', '/me');
+    else
+      update entries set status = 'payment_pending',
+        deadline = now() + make_interval(hours => o.deposit_hours),
+        deposit_name = coalesce(deposit_name, public.make_deposit_name(e.org_id, e.captain_id)),
+        waitlist_no = null
+        where id = e.id returning * into e;
+      perform public.notify_entry(e.id, 'payment', '입금해 주세요',
+        coalesce(o.bank_name, '') || ' ' || coalesce(o.account_number, '') || ' · ' || e.amount || '원 · 입금자명 ' || e.deposit_name, '/');
+    end if;
+  else
+    select coalesce(max(waitlist_no), 0) + 1 into n from entries where division_id = d.id and status = 'waitlisted';
+    update entries set status = 'waitlisted', waitlist_no = n, deadline = null where id = e.id returning * into e;
+    perform public.notify_entry(e.id, 'waitlisted', '대기 ' || n || '번', d.name || ' 정원이 차서 대기 순번을 받았어요', '/me');
+  end if;
+  return e;
+end $$;
+
+-- 빈자리가 생기면 대기 순번대로 입금 안내
+create or replace function public.promote_waitlist(p_division uuid) returns int
+language plpgsql security definer set search_path = public as $$
+declare d divisions; nxt uuid; promoted int := 0; taken int;
+begin
+  select * into d from divisions where id = p_division for update;
+  if d.play_date < (now() at time zone 'Asia/Seoul')::date then return 0; end if;
+  loop
+    select count(*) into taken from entries where division_id = d.id and status in ('payment_pending','confirmed');
+    exit when taken >= d.capacity;
+    select id into nxt from entries where division_id = d.id and status = 'waitlisted'
+      order by waitlist_no limit 1;
+    exit when nxt is null;
+    perform public.allocate_seat(nxt);
+    promoted := promoted + 1;
+  end loop;
+  return promoted;
+end $$;
+
+-- ── 신청 RPC ─────────────────────────────────────────
+-- 파트너를 지정하면 파트너에게 초대가 가고, 비워 두면 초대 링크로 받는다
+create or replace function public.apply_entry(p_division uuid, p_partner uuid default null)
+returns entries language plpgsql security definer set search_path = public as $$
+declare d divisions; t tournaments; e entries; me uuid := auth.uid();
+begin
+  if me is null then raise exception '로그인해 주세요'; end if;
+  select * into d from divisions where id = p_division;
+  if d.id is null then raise exception '부서를 찾을 수 없어요'; end if;
+  select * into t from tournaments where id = d.tournament_id;
+  if not t.published then raise exception '아직 공개되지 않은 대회예요'; end if;
+  if not public.division_open(d) then raise exception '접수 기간이 아니에요'; end if;
+  perform public.check_eligible(p_division, me, 'captain');
+  if p_partner is not null then
+    if p_partner = me then raise exception '본인은 파트너가 될 수 없어요'; end if;
+    perform public.check_eligible(p_division, p_partner, 'partner');
+  end if;
+  if d.event = 'XD' and p_partner is not null and
+     (select gender from profiles where id = me) = (select gender from profiles where id = p_partner) then
+    raise exception '혼합 복식은 남녀 한 명씩이에요';
+  end if;
+
+  insert into entries (division_id, tournament_id, org_id, captain_id, partner_id, amount, status)
+  values (d.id, d.tournament_id, t.org_id, me, p_partner, d.fee, 'partner_pending')
+  returning * into e;
+  insert into entry_invites (entry_id) values (e.id);
+
+  if p_partner is not null then
+    perform public.notify(p_partner, 'invite', '파트너 초대',
+      (select name from profiles where id = me) || ' 님이 ' || t.name || ' ' || d.name || ' 파트너로 초대했어요',
+      '/invite/' || e.id);
+  end if;
+  return e;
+end $$;
+
+-- 파트너가 초대를 받거나 거절한다 (지정 초대는 entry id, 링크 초대는 token)
+create or replace function public.respond_invite(p_entry uuid default null, p_token text default null, p_accept boolean default true)
+returns entries language plpgsql security definer set search_path = public as $$
+declare e entries; d divisions; me uuid := auth.uid(); cap_gender text; my_gender text;
+begin
+  if me is null then raise exception '로그인해 주세요'; end if;
+  if p_token is not null then
+    select en.* into e from entries en join entry_invites i on i.entry_id = en.id where i.token = p_token for update of en;
+  else
+    select * into e from entries where id = p_entry for update;
+  end if;
+  if e.id is null then raise exception '초대를 찾을 수 없어요'; end if;
+  if e.status <> 'partner_pending' then raise exception '이미 처리된 초대예요'; end if;
+  if e.captain_id = me then raise exception '본인 초대는 받을 수 없어요'; end if;
+  if e.partner_id is not null and e.partner_id <> me then raise exception '다른 분에게 간 초대예요'; end if;
+  if e.partner_id is null and p_token is null then raise exception '초대 링크로 들어와 주세요'; end if;
+  select * into d from divisions where id = e.division_id;
+
+  if not p_accept then
+    update entries set partner_id = null where id = e.id returning * into e;
+    perform public.notify(e.captain_id, 'invite_declined', '파트너 초대 거절',
+      (select name from profiles where id = me) || ' 님이 초대를 거절했어요. 다른 파트너를 찾아 주세요', '/me');
+    return e;
+  end if;
+
+  if now() > d.entry_closes_at then raise exception '접수가 마감됐어요'; end if;
+  perform public.check_eligible(e.division_id, me, 'partner', e.id);
+  select gender into cap_gender from profiles where id = e.captain_id;
+  select gender into my_gender from profiles where id = me;
+  if d.event = 'XD' and cap_gender = my_gender then raise exception '혼합 복식은 남녀 한 명씩이에요'; end if;
+
+  update entries set partner_id = me where id = e.id;
+  e := public.allocate_seat(e.id);
+  perform public.notify(e.captain_id, 'invite_accepted', '파트너 수락',
+    (select name from profiles where id = me) || ' 님이 파트너 초대를 수락했어요', '/');
+  return e;
+end $$;
+
+-- 파트너를 바꾸거나 새로 지정 (파트너 대기 중일 때만)
+create or replace function public.change_partner(p_entry uuid, p_partner uuid)
+returns entries language plpgsql security definer set search_path = public as $$
+declare e entries; d divisions; t tournaments;
+begin
+  select * into e from entries where id = p_entry for update;
+  if e.captain_id is distinct from auth.uid() then raise exception '신청한 분만 바꿀 수 있어요'; end if;
+  if e.status <> 'partner_pending' then raise exception '파트너 대기 중일 때만 바꿀 수 있어요'; end if;
+  if p_partner = e.captain_id then raise exception '본인은 파트너가 될 수 없어요'; end if;
+  select * into d from divisions where id = e.division_id;
+  select * into t from tournaments where id = d.tournament_id;
+  perform public.check_eligible(e.division_id, p_partner, 'partner');
+  if d.event = 'XD' and (select gender from profiles where id = e.captain_id) = (select gender from profiles where id = p_partner) then
+    raise exception '혼합 복식은 남녀 한 명씩이에요';
+  end if;
+  update entries set partner_id = p_partner where id = e.id returning * into e;
+  perform public.notify(p_partner, 'invite', '파트너 초대',
+    (select name from profiles where id = e.captain_id) || ' 님이 ' || t.name || ' ' || d.name || ' 파트너로 초대했어요',
+    '/invite/' || e.id);
+  return e;
+end $$;
+
+-- 본인 취소. 입금 후라면 환불 계좌를 받는다
+create or replace function public.cancel_entry(p_entry uuid, p_bank text default null, p_account text default null, p_holder text default null)
+returns entries language plpgsql security definer set search_path = public as $$
+declare e entries; d divisions; o organizations; me uuid := auth.uid(); last_day date;
+begin
+  select * into e from entries where id = p_entry for update;
+  if e.id is null or (e.captain_id is distinct from me and e.partner_id is distinct from me) then
+    raise exception '내 신청만 취소할 수 있어요';
+  end if;
+  select * into d from divisions where id = e.division_id;
+  select * into o from organizations where id = e.org_id;
+
+  if e.status in ('partner_pending','payment_pending','waitlisted') then
+    update entries set status = 'cancelled', deadline = null, waitlist_no = null where id = e.id returning * into e;
+  elsif e.status = 'confirmed' then
+    last_day := d.play_date - o.cancel_days;
+    if (now() at time zone 'Asia/Seoul')::date > last_day then
+      raise exception '취소 기한(%)이 지났어요. 운영진에게 문의해 주세요', to_char(last_day, 'MM/DD');
+    end if;
+    if exists (select 1 from group_entries where entry_id = e.id) then
+      raise exception '조 편성 뒤에는 운영진에게 문의해 주세요';
+    end if;
+    if coalesce(p_bank, '') = '' or coalesce(p_account, '') = '' or coalesce(p_holder, '') = '' then
+      raise exception '환불 받을 계좌를 적어 주세요';
+    end if;
+    insert into refunds (entry_id, bank_name, account_number, account_holder, amount)
+    values (e.id, p_bank, p_account, p_holder, greatest(e.amount - o.refund_fee, 0));
+    update entries set status = 'cancel_requested' where id = e.id returning * into e;
+  else
+    raise exception '취소할 수 없는 상태예요';
+  end if;
+
+  if e.partner_id is not null then
+    perform public.notify(case when me = e.captain_id then e.partner_id else e.captain_id end,
+      'cancelled', '신청 취소', d.name || ' 신청이 취소됐어요', '/me');
+  end if;
+  perform public.promote_waitlist(d.id);
+  return e;
+end $$;
+
+-- 입금 기한이 지난 신청 정리 (pg_cron으로 10분마다, 화면을 열 때도 부름)
+create or replace function public.expire_entries() returns int
+language plpgsql security definer set search_path = public as $$
+declare r record; n int := 0;
+begin
+  for r in
+    update entries set status = 'expired', deadline = deadline
+    where status = 'payment_pending' and deadline < now()
+    returning id, division_id
+  loop
+    n := n + 1;
+    perform public.notify_entry(r.id, 'expired', '입금 기한 만료', '입금 기한이 지나 신청이 취소됐어요', '/me');
+  end loop;
+  if n > 0 then
+    perform public.promote_waitlist(x.division_id)
+    from (select distinct division_id from entries where status = 'waitlisted') x;
+  end if;
+  return n;
+end $$;
+
+-- ── 입금 대조 (단체 관리자) ──────────────────────────
+create or replace function public.confirm_entry_paid(p_entry uuid, p_txn uuid, p_type text)
+returns void language plpgsql security definer set search_path = public as $$
+declare e entries;
+begin
+  update entries set status = 'confirmed', confirmed_at = now(), deadline = null, waitlist_no = null,
+         paid_txn_id = coalesce(p_txn, paid_txn_id)
+   where id = p_entry returning * into e;
+  if p_txn is not null then
+    update bank_transactions set entry_id = p_entry, suggested_entry_id = null, match_type = p_type where id = p_txn;
+  end if;
+  perform public.notify_entry(p_entry, 'confirmed', '참가 확정',
+    (select d.name from divisions d where d.id = e.division_id) || ' 입금이 확인돼 참가가 확정됐어요', '/');
+end $$;
+
+create or replace function public.match_bank_transactions(p_org uuid) returns int
+language plpgsql security definer set search_path = public as $$
+declare t record; cand uuid; cnt int; matched int := 0; norm text;
+begin
+  if auth.uid() is not null and not public.is_org_admin(p_org) then raise exception '권한이 없어요'; end if;
+  for t in select * from bank_transactions where org_id = p_org and entry_id is null and not ignored order by occurred_at loop
+    norm := regexp_replace(t.depositor, '\s', '', 'g');
+    -- 1) 입금자명과 금액이 정확히 맞으면 바로 확정
+    select count(*), min(id::text)::uuid into cnt, cand from entries
+      where org_id = p_org and deposit_name = norm and amount = t.amount and status = 'payment_pending';
+    if cnt = 1 then
+      perform public.confirm_entry_paid(cand, t.id, 'auto');
+      matched := matched + 1;
+      continue;
+    end if;
+    -- 2) 기한이 지난 뒤 들어온 입금 → 후보로만
+    select count(*), min(id::text)::uuid into cnt, cand from entries
+      where org_id = p_org and deposit_name = norm and amount = t.amount and status in ('expired','waitlisted');
+    if cnt = 1 then
+      update bank_transactions set suggested_entry_id = cand where id = t.id;
+      continue;
+    end if;
+    -- 3) 이름만 맞으면 후보로만 (숫자를 빼먹고 보낸 경우)
+    select count(*), min(e.id::text)::uuid into cnt, cand from entries e
+      join profiles c on c.id = e.captain_id left join profiles p on p.id = e.partner_id
+      where e.org_id = p_org and e.amount = t.amount and e.status = 'payment_pending'
+        and (norm like regexp_replace(c.name, '\s', '', 'g') || '%' or norm like regexp_replace(coalesce(p.name, '#'), '\s', '', 'g') || '%');
+    update bank_transactions set suggested_entry_id = case when cnt = 1 then cand end where id = t.id;
+  end loop;
+  return matched;
+end $$;
+
+-- 엑셀에서 읽은 입금 내역 올리기: [{occurred_at, depositor, amount}]
+create or replace function public.import_bank_transactions(p_org uuid, p_rows jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare ins int; total int; valid int; m int;
+begin
+  if not public.is_org_admin(p_org) then raise exception '권한이 없어요'; end if;
+  total := jsonb_array_length(p_rows);
+  select count(*) into valid from jsonb_array_elements(p_rows) x
+   where (x->>'amount')::int > 0 and coalesce(trim(x->>'depositor'), '') <> '';
+  with r as (
+    insert into bank_transactions (org_id, occurred_at, depositor, amount, uploaded_by)
+    select p_org, (x->>'occurred_at')::timestamptz, trim(x->>'depositor'), (x->>'amount')::int, auth.uid()
+    from jsonb_array_elements(p_rows) x
+    where (x->>'amount')::int > 0 and coalesce(trim(x->>'depositor'), '') <> ''
+    on conflict do nothing
+    returning 1
+  ) select count(*) into ins from r;
+  m := public.match_bank_transactions(p_org);
+  return jsonb_build_object('rows', total, 'inserted', ins, 'duplicates', valid - ins, 'skipped', total - valid, 'matched', m);
+end $$;
+
+-- 관리자가 직접 확정 (입금 내역을 골라 연결하거나, 내역 없이)
+create or replace function public.admin_confirm_entry(p_entry uuid, p_txn uuid default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare e entries;
+begin
+  select * into e from entries where id = p_entry for update;
+  if not public.is_org_admin(e.org_id) then raise exception '권한이 없어요'; end if;
+  if e.status not in ('payment_pending','expired','waitlisted') then raise exception '확정할 수 없는 상태예요'; end if;
+  if p_txn is not null and exists (select 1 from bank_transactions where id = p_txn and entry_id is not null) then
+    raise exception '이미 다른 신청에 연결된 입금이에요';
+  end if;
+  perform public.confirm_entry_paid(p_entry, p_txn, 'manual');
+end $$;
+
+create or replace function public.admin_ignore_transaction(p_txn uuid, p_ignore boolean)
+returns void language plpgsql security definer set search_path = public as $$
+declare o uuid;
+begin
+  select org_id into o from bank_transactions where id = p_txn;
+  if not public.is_org_admin(o) then raise exception '권한이 없어요'; end if;
+  update bank_transactions set ignored = p_ignore where id = p_txn;
+end $$;
+
+-- 관리자 취소 (입금 전 신청 정리)
+create or replace function public.admin_cancel_entry(p_entry uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare e entries;
+begin
+  select * into e from entries where id = p_entry for update;
+  if not public.is_org_admin(e.org_id) then raise exception '권한이 없어요'; end if;
+  if e.status in ('confirmed','cancel_requested','refunded') then
+    raise exception '입금된 신청은 환불 절차로 처리해 주세요';
+  end if;
+  update entries set status = 'cancelled', deadline = null, waitlist_no = null where id = e.id;
+  perform public.notify_entry(e.id, 'cancelled', '신청 취소', '운영진이 신청을 취소했어요', '/me');
+  perform public.promote_waitlist(e.division_id);
+end $$;
+
+create or replace function public.admin_mark_refunded(p_entry uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare e entries;
+begin
+  select * into e from entries where id = p_entry for update;
+  if not public.is_org_admin(e.org_id) then raise exception '권한이 없어요'; end if;
+  if e.status <> 'cancel_requested' then raise exception '환불 요청 상태가 아니에요'; end if;
+  update refunds set done_at = now(), done_by = auth.uid() where entry_id = e.id;
+  update entries set status = 'refunded' where id = e.id;
+  perform public.notify_entry(e.id, 'refunded', '환불 완료',
+    (select amount from refunds where entry_id = e.id) || '원을 보냈어요', '/me');
+end $$;
+
+-- ── 조 편성 ──────────────────────────────────────────
+-- p_groups: [[entry_id, ...], ...]  화면에서 만든 편성을 그대로 저장하고 조별 경기를 만든다
+create or replace function public.save_groups(p_division uuid, p_groups jsonb) returns int
+language plpgsql security definer set search_path = public as $$
+declare d divisions; gi int; grp jsonb; gid uuid; ids uuid[]; n int; r int; i int; a int; b int;
+        arr int[]; total int; given int; mno int := 0; made int := 0;
+begin
+  select * into d from divisions where id = p_division for update;
+  if not public.is_tournament_admin(d.tournament_id) then raise exception '권한이 없어요'; end if;
+  if exists (select 1 from matches where division_id = d.id and stage = 'group' and status <> 'waiting') then
+    raise exception '이미 시작된 예선 경기가 있어 다시 편성할 수 없어요';
+  end if;
+  if exists (select 1 from matches where division_id = d.id and stage = 'bracket') then
+    raise exception '본선 대진을 먼저 지워 주세요';
+  end if;
+
+  select count(*) into total from entries where division_id = d.id and status = 'confirmed';
+  select count(distinct v) into given from jsonb_array_elements(p_groups) g, jsonb_array_elements_text(g) v;
+  if given <> (select count(*) from jsonb_array_elements(p_groups) g, jsonb_array_elements_text(g) v) then
+    raise exception '한 팀이 두 조에 들어가 있어요';
+  end if;
+  if given <> total then raise exception '확정 팀 %팀 중 %팀만 편성됐어요', total, given; end if;
+  if exists (
+    select 1 from jsonb_array_elements(p_groups) g, jsonb_array_elements_text(g) v
+    where not exists (select 1 from entries e where e.id = v::uuid and e.division_id = d.id and e.status = 'confirmed')
+  ) then raise exception '확정되지 않은 팀이 들어 있어요'; end if;
+
+  delete from groups where division_id = d.id;   -- 조별 경기도 같이 지워짐
+
+  -- 조를 만들고
+  gi := 0;
+  for grp in select * from jsonb_array_elements(p_groups) loop
+    if jsonb_array_length(grp) < 2 then raise exception '%조에 팀이 2팀 미만이에요', gi + 1; end if;
+    gi := gi + 1;
+    insert into groups (division_id, no) values (d.id, gi) returning id into gid;
+    insert into group_entries (group_id, entry_id, seed)
+      select gid, v::uuid, ord - 1 from jsonb_array_elements_text(grp) with ordinality as x(v, ord);
+  end loop;
+
+  -- 조마다 리그 경기 (서클 방식). 라운드별로 조를 번갈아 번호를 매겨서 쉬는 시간이 생기게
+  for r in 1..(select max(jsonb_array_length(g)) from jsonb_array_elements(p_groups) g) loop
+    for gid, ids in
+      select g.id, array_agg(ge.entry_id order by ge.seed)
+      from groups g join group_entries ge on ge.group_id = g.id
+      where g.division_id = d.id group by g.id, g.no order by g.no
+    loop
+      n := array_length(ids, 1);
+      -- 서클 방식: 홀수면 빈자리(0) 추가
+      arr := array(select generate_series(1, n));
+      if n % 2 = 1 then arr := arr || 0; end if;
+      continue when r > array_length(arr, 1) - 1;
+      -- r번째 라운드 배치를 만든다: 첫 자리 고정, 나머지를 r-1번 회전
+      for i in 1..(r - 1) loop
+        arr := arr[1:1] || arr[array_length(arr,1):array_length(arr,1)] || arr[2:array_length(arr,1)-1];
+      end loop;
+      for i in 1..(array_length(arr, 1) / 2) loop
+        a := arr[i]; b := arr[array_length(arr, 1) + 1 - i];
+        if a <> 0 and b <> 0 then
+          mno := mno + 1;
+          insert into matches (division_id, tournament_id, stage, group_id, round, match_no, entry_a, entry_b)
+          values (d.id, d.tournament_id, 'group', gid, r, mno, ids[least(a,b)], ids[greatest(a,b)]);
+          made := made + 1;
+        end if;
+      end loop;
+    end loop;
+  end loop;
+  return made;
+end $$;
+
+create or replace function public.publish_groups(p_division uuid, p_on boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare d divisions; r record;
+begin
+  select * into d from divisions where id = p_division;
+  if not public.is_tournament_admin(d.tournament_id) then raise exception '권한이 없어요'; end if;
+  if p_on and not exists (select 1 from groups where division_id = d.id) then raise exception '조 편성을 먼저 저장해 주세요'; end if;
+  update divisions set groups_published = p_on where id = d.id;
+  if p_on and not d.groups_published then
+    for r in select id from entries where division_id = d.id and status = 'confirmed' loop
+      perform public.notify_entry(r.id, 'groups', '조 편성 공개', d.name || ' 조 편성이 나왔어요', '/d/' || d.id || '?tab=draw');
+    end loop;
+  end if;
+end $$;
+
+-- ── 본선 대진 ────────────────────────────────────────
+-- 우승자를 다음 경기로 올리고, 상대가 없으면(부전승) 계속 올린다
+create or replace function public.advance_winner(p_match uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare m matches; nx matches; feeders int; done int; other uuid;
+begin
+  select * into m from matches where id = p_match;
+  if m.next_match_id is null then return; end if;
+  if m.next_slot = 'a' then
+    update matches set entry_a = m.winner_entry where id = m.next_match_id returning * into nx;
+  else
+    update matches set entry_b = m.winner_entry where id = m.next_match_id returning * into nx;
+  end if;
+  select count(*), count(*) filter (where status = 'finished') into feeders, done
+    from matches where next_match_id = nx.id;
+  if feeders = done and nx.status = 'waiting' and (nx.entry_a is null or nx.entry_b is null) then
+    other := coalesce(nx.entry_a, nx.entry_b);
+    update matches set is_bye = true, status = 'finished', winner_entry = other,
+           result_type = 'walkover', finished_at = now()
+     where id = nx.id;
+    perform public.advance_winner(nx.id);
+  end if;
+end $$;
+
+-- p_slots: 첫 라운드 자리 순서대로 entry_id 또는 null(부전승). 길이는 2의 거듭제곱
+create or replace function public.save_bracket(p_division uuid, p_slots jsonb) returns int
+language plpgsql security definer set search_path = public as $$
+declare d divisions; size int; rounds int; r int; s int; cnt int; prev uuid[]; cur uuid[]; mid uuid;
+        ea uuid; eb uuid; base int; made int := 0; mno int; m record;
+begin
+  select * into d from divisions where id = p_division for update;
+  if not public.is_tournament_admin(d.tournament_id) then raise exception '권한이 없어요'; end if;
+  size := jsonb_array_length(p_slots);
+  if size < 2 or (size & (size - 1)) <> 0 then raise exception '자리 수는 2, 4, 8, 16 … 이어야 해요'; end if;
+  if exists (select 1 from matches where division_id = d.id and stage = 'bracket' and not is_bye and status <> 'waiting') then
+    raise exception '이미 시작된 본선 경기가 있어요';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements_text(p_slots) v
+    where v is not null and not exists (select 1 from entries e where e.id = v::uuid and e.division_id = d.id and e.status = 'confirmed')
+  ) then raise exception '이 부서의 확정 팀만 넣을 수 있어요'; end if;
+  if (select count(v) - count(distinct v) from jsonb_array_elements_text(p_slots) v) > 0 then
+    raise exception '같은 팀이 두 자리에 있어요';
+  end if;
+
+  delete from matches where division_id = d.id and stage = 'bracket';
+  rounds := 0; cnt := size; while cnt > 1 loop rounds := rounds + 1; cnt := cnt / 2; end loop;
+  select coalesce(max(match_no), 0) into base from matches where division_id = d.id;
+
+  prev := null;
+  for r in reverse rounds..1 loop
+    cur := '{}';
+    cnt := size / (2 ^ r)::int;
+    for s in 0..cnt - 1 loop
+      ea := null; eb := null;
+      if r = 1 then
+        ea := nullif(p_slots->>(2*s), '')::uuid;
+        eb := nullif(p_slots->>(2*s + 1), '')::uuid;
+      end if;
+      insert into matches (division_id, tournament_id, stage, round, slot, entry_a, entry_b, next_match_id, next_slot)
+      values (d.id, d.tournament_id, 'bracket', r, s, ea, eb,
+              case when prev is null then null else prev[s / 2 + 1] end,
+              case when prev is null then null when s % 2 = 0 then 'a' else 'b' end)
+      returning id into mid;
+      cur := cur || mid;
+      made := made + 1;
+    end loop;
+    prev := cur;
+  end loop;
+
+  -- 경기 번호: 라운드, 자리 순
+  mno := base;
+  for m in select id from matches where division_id = d.id and stage = 'bracket' order by round, slot loop
+    mno := mno + 1;
+    update matches set match_no = mno where id = m.id;
+  end loop;
+
+  -- 첫 라운드 부전승 처리
+  for m in select * from matches where division_id = d.id and stage = 'bracket' and round = 1 and (entry_a is null or entry_b is null) loop
+    update matches set is_bye = true, status = 'finished', winner_entry = coalesce(m.entry_a, m.entry_b),
+           result_type = 'walkover', finished_at = now() where id = m.id;
+  end loop;
+  for m in select id from matches where division_id = d.id and stage = 'bracket' and round = 1 and is_bye order by slot loop
+    perform public.advance_winner(m.id);
+  end loop;
+  return made;
+end $$;
+
+create or replace function public.publish_bracket(p_division uuid, p_on boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare d divisions; r record;
+begin
+  select * into d from divisions where id = p_division;
+  if not public.is_tournament_admin(d.tournament_id) then raise exception '권한이 없어요'; end if;
+  if p_on and not exists (select 1 from matches where division_id = d.id and stage = 'bracket') then
+    raise exception '본선 대진을 먼저 저장해 주세요';
+  end if;
+  update divisions set bracket_published = p_on where id = d.id;
+  if p_on and not d.bracket_published then
+    for r in select distinct unnest(array[entry_a, entry_b]) as eid from matches
+             where division_id = d.id and stage = 'bracket' and round = 1 loop
+      if r.eid is not null then
+        perform public.notify_entry(r.eid, 'bracket', '본선 대진 공개', d.name || ' 본선 대진이 나왔어요', '/d/' || d.id || '?tab=draw');
+      end if;
+    end loop;
+  end if;
+end $$;
+
+-- ── 현장 운영 ────────────────────────────────────────
+create or replace function public.match_players(m matches) returns uuid[]
+language sql stable security definer set search_path = public as $$
+  select coalesce(array_agg(x) filter (where x is not null), '{}')
+  from entries e, unnest(array[e.captain_id, e.partner_id]) x
+  where e.id in (m.entry_a, m.entry_b)
+$$;
+
+-- 이 경기의 선수가 지금 다른 코트에서 뛰거나 호출된 상태인지
+create or replace function public.players_busy(p_match uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from matches o, matches m
+    where m.id = p_match and o.id <> m.id and o.tournament_id = m.tournament_id
+      and o.status in ('called','playing')
+      and public.match_players(o) && public.match_players(m)
+  )
+$$;
+
+-- 코트가 비면 그 경기장의 다음 경기를 넣는다
+create or replace function public.auto_assign_court(p_court uuid) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare v uuid; t uuid; nxt uuid;
+begin
+  select c.venue_id, vn.tournament_id into v, t from courts c join venues vn on vn.id = c.venue_id where c.id = p_court;
+  if not (select auto_assign from tournaments where id = t) then return null; end if;
+  if exists (select 1 from matches where court_id = p_court and status <> 'finished') then return null; end if;
+  select m.id into nxt from matches m join divisions d on d.id = m.division_id
+   where m.tournament_id = t and m.status = 'waiting' and m.court_id is null
+     and m.entry_a is not null and m.entry_b is not null
+     and ((m.stage = 'group' and d.groups_published and coalesce(d.group_venue_id, v) = v)
+       or (m.stage = 'bracket' and d.bracket_published and coalesce(d.bracket_venue_id, v) = v))
+     and not public.players_busy(m.id)
+   order by d.play_date, d.sort, m.stage desc, m.match_no
+   limit 1;
+  if nxt is not null then
+    update matches set court_id = p_court where id = nxt;
+    insert into match_logs (match_id, user_id, action, payload) values (nxt, auth.uid(), 'auto_assign', jsonb_build_object('court', p_court));
+  end if;
+  return nxt;
+end $$;
+
+create or replace function public.staff_match(p_match uuid) returns matches
+language plpgsql security definer set search_path = public as $$
+declare m matches;
+begin
+  select * into m from matches where id = p_match for update;
+  if m.id is null then raise exception '경기를 찾을 수 없어요'; end if;
+  if not public.is_staff(m.tournament_id) then raise exception '운영진만 할 수 있어요'; end if;
+  return m;
+end $$;
+
+create or replace function public.assign_court(p_match uuid, p_court uuid) returns matches
+language plpgsql security definer set search_path = public as $$
+declare m matches;
+begin
+  m := public.staff_match(p_match);
+  if m.status = 'finished' then raise exception '끝난 경기예요'; end if;
+  if m.status = 'playing' then raise exception '진행 중인 경기는 코트를 바꿀 수 없어요'; end if;
+  if p_court is not null then
+    if not exists (select 1 from courts c join venues v on v.id = c.venue_id where c.id = p_court and v.tournament_id = m.tournament_id) then
+      raise exception '이 대회의 코트가 아니에요';
+    end if;
+    if exists (select 1 from matches where court_id = p_court and status <> 'finished' and id <> m.id) then
+      raise exception '이 코트에 이미 배정된 경기가 있어요';
+    end if;
+  end if;
+  update matches set court_id = p_court, updated_by = auth.uid(),
+         status = case when p_court is null then 'waiting' else status end,
+         called_at = case when p_court is null then null else called_at end
+   where id = m.id returning * into m;
+  insert into match_logs (match_id, user_id, action, payload) values (m.id, auth.uid(), 'assign', jsonb_build_object('court', p_court));
+  perform public.notify_soon(m.tournament_id);   -- 0006
+  return m;
+end $$;
+
+create or replace function public.call_match(p_match uuid) returns matches
+language plpgsql security definer set search_path = public as $$
+declare m matches; cl text; p uuid;
+begin
+  m := public.staff_match(p_match);
+  if m.court_id is null then raise exception '코트를 먼저 배정해 주세요'; end if;
+  if m.entry_a is null or m.entry_b is null then raise exception '아직 상대가 정해지지 않았어요'; end if;
+  if m.status not in ('waiting','called') then raise exception '이미 시작했거나 끝난 경기예요'; end if;
+  update matches set status = 'called', called_at = now(), updated_by = auth.uid() where id = m.id returning * into m;
+  select v.name || ' ' || c.label into cl from courts c join venues v on v.id = c.venue_id where c.id = m.court_id;
+  foreach p in array public.match_players(m) loop
+    perform public.notify(p, 'call', cl || '로 와 주세요', '5분 안에 코트로 와 주세요', '/');
+  end loop;
+  insert into match_logs (match_id, user_id, action) values (m.id, auth.uid(), 'call');
+  return m;
+end $$;
+
+create or replace function public.start_match(p_match uuid) returns matches
+language plpgsql security definer set search_path = public as $$
+declare m matches;
+begin
+  m := public.staff_match(p_match);
+  if m.court_id is null then raise exception '코트를 먼저 배정해 주세요'; end if;
+  if m.entry_a is null or m.entry_b is null then raise exception '아직 상대가 정해지지 않았어요'; end if;
+  if m.status not in ('waiting','called') then raise exception '이미 시작했거나 끝난 경기예요'; end if;
+  update matches set status = 'playing', started_at = now(), called_at = coalesce(called_at, now()), updated_by = auth.uid()
+   where id = m.id returning * into m;
+  insert into match_logs (match_id, user_id, action) values (m.id, auth.uid(), 'start');
+  return m;
+end $$;
+
+-- 결과 입력. 정상 경기는 점수로 승자를 정하고, 기권·중단은 승자를 고른다
+create or replace function public.apply_result(m matches, a int, b int, tba int, tbb int, p_type text, p_winner text)
+returns matches language plpgsql security definer set search_path = public as $$
+declare d divisions; w uuid;
+begin
+  select * into d from divisions where id = m.division_id;
+  p_type := coalesce(p_type, 'normal');
+  if p_type = 'normal' then
+    if not public.valid_score(d.games_to, d.tiebreak_at, a, b) then
+      raise exception '점수를 확인해 주세요 (%:%)', a, b;
+    end if;
+    w := case when a > b then m.entry_a else m.entry_b end;
+  else
+    if p_winner not in ('a','b') then raise exception '이긴 팀을 골라 주세요'; end if;
+    w := case when p_winner = 'a' then m.entry_a else m.entry_b end;
+  end if;
+  update matches set status = 'finished', score_a = a, score_b = b, tb_a = tba, tb_b = tbb,
+         result_type = p_type, winner_entry = w, finished_at = now(),
+         started_at = coalesce(started_at, now()), called_at = coalesce(called_at, now()), updated_by = auth.uid()
+   where id = m.id returning * into m;
+  return m;
+end $$;
+
+create or replace function public.record_result(p_match uuid, p_a int, p_b int, p_tb_a int default null, p_tb_b int default null,
+                                                p_type text default 'normal', p_winner text default null)
+returns matches language plpgsql security definer set search_path = public as $$
+declare m matches; court uuid; lbl text; p uuid;
+begin
+  m := public.staff_match(p_match);
+  if m.status = 'finished' then raise exception '이미 끝난 경기예요. 정정을 써 주세요'; end if;
+  if m.entry_a is null or m.entry_b is null then raise exception '아직 상대가 정해지지 않았어요'; end if;
+  court := m.court_id;
+  m := public.apply_result(m, p_a, p_b, p_tb_a, p_tb_b, p_type, p_winner);
+  insert into match_logs (match_id, user_id, action, payload)
+  values (m.id, auth.uid(), 'result', jsonb_build_object('a', p_a, 'b', p_b, 'tb_a', p_tb_a, 'tb_b', p_tb_b, 'type', p_type, 'winner', p_winner));
+  lbl := coalesce(p_a::text, '-') || ':' || coalesce(p_b::text, '-');
+  foreach p in array public.match_players(m) loop
+    perform public.notify(p, 'result', '경기 결과 ' || lbl,
+      public.entry_label(m.entry_a) || ' vs ' || public.entry_label(m.entry_b), '/d/' || m.division_id || '?tab=draw');
+  end loop;
+  if m.stage = 'bracket' then perform public.advance_winner(m.id); end if;
+  if court is not null then perform public.auto_assign_court(court); end if;
+  perform public.notify_soon(m.tournament_id);   -- 0006
+  return m;
+end $$;
+
+-- 결과 정정. 본선이면 다음 경기가 아직 시작 전이어야 한다
+create or replace function public.correct_result(p_match uuid, p_a int, p_b int, p_tb_a int default null, p_tb_b int default null,
+                                                 p_type text default 'normal', p_winner text default null)
+returns matches language plpgsql security definer set search_path = public as $$
+declare m matches; nx matches; old jsonb;
+begin
+  m := public.staff_match(p_match);
+  if m.status <> 'finished' or m.is_bye then raise exception '끝난 경기만 정정할 수 있어요'; end if;
+  old := jsonb_build_object('a', m.score_a, 'b', m.score_b, 'winner', m.winner_entry);
+  if m.next_match_id is not null then
+    select * into nx from matches where id = m.next_match_id for update;
+    if nx.status <> 'waiting' then raise exception '다음 경기가 이미 시작돼 정정할 수 없어요'; end if;
+    if m.next_slot = 'a' then update matches set entry_a = null where id = nx.id;
+    else update matches set entry_b = null where id = nx.id; end if;
+  end if;
+  m := public.apply_result(m, p_a, p_b, p_tb_a, p_tb_b, p_type, p_winner);
+  insert into match_logs (match_id, user_id, action, payload)
+  values (m.id, auth.uid(), 'correct', jsonb_build_object('old', old, 'a', p_a, 'b', p_b, 'type', p_type));
+  if m.stage = 'bracket' then perform public.advance_winner(m.id); end if;
+  return m;
+end $$;
+
+-- 호출·시작을 되돌린다 (코트는 그대로)
+create or replace function public.reset_match(p_match uuid) returns matches
+language plpgsql security definer set search_path = public as $$
+declare m matches;
+begin
+  m := public.staff_match(p_match);
+  if m.status = 'finished' then raise exception '끝난 경기는 정정을 써 주세요'; end if;
+  update matches set status = 'waiting', called_at = null, started_at = null, updated_by = auth.uid()
+   where id = m.id returning * into m;
+  insert into match_logs (match_id, user_id, action) values (m.id, auth.uid(), 'reset');
+  return m;
+end $$;
+
+-- 운영진 초대 링크로 합류
+create or replace function public.join_staff(p_token text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare t uuid;
+begin
+  if auth.uid() is null then raise exception '로그인해 주세요'; end if;
+  select tournament_id into t from tournament_secrets where staff_token = p_token;
+  if t is null then raise exception '초대 링크가 맞지 않아요'; end if;
+  insert into staff (tournament_id, user_id) values (t, auth.uid()) on conflict do nothing;
+  return t;
+end $$;
+
+create or replace function public.staff_token(p_tournament uuid) returns text
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_tournament_admin(p_tournament) then raise exception '권한이 없어요'; end if;
+  return (select staff_token from tournament_secrets where tournament_id = p_tournament);
+end $$;
+
+-- 공지: 앱 공지 + 참가자 알림
+create or replace function public.send_notice(p_tournament uuid, p_division uuid, p_title text, p_body text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare nid uuid; u uuid;
+begin
+  if not public.is_staff(p_tournament) then raise exception '운영진만 할 수 있어요'; end if;
+  insert into notices (tournament_id, division_id, title, body, created_by)
+  values (p_tournament, p_division, p_title, p_body, auth.uid()) returning id into nid;
+  for u in
+    select distinct x from entries e, unnest(array[e.captain_id, e.partner_id]) x
+    where e.tournament_id = p_tournament and (p_division is null or e.division_id = p_division)
+      and e.status in ('confirmed','payment_pending') and x is not null
+  loop
+    perform public.notify(u, 'notice', p_title, p_body, '/t/' || p_tournament);
+  end loop;
+  return nid;
+end $$;
+
+-- ── 마감: 포인트 ─────────────────────────────────────
+create or replace function public.finalize_division(p_division uuid) returns int
+language plpgsql security definer set search_path = public as $$
+declare d divisions; t tournaments; rounds int; m record; lbl text; loser uuid; pts int; n int := 0; season int; uid uuid;
+begin
+  select * into d from divisions where id = p_division for update;
+  select * into t from tournaments where id = d.tournament_id;
+  if not public.is_tournament_admin(t.id) then raise exception '권한이 없어요'; end if;
+  select max(round) into rounds from matches where division_id = d.id and stage = 'bracket';
+  if rounds is null then raise exception '본선 대진이 없어요'; end if;
+  if exists (select 1 from matches where division_id = d.id and stage = 'bracket' and status <> 'finished') then
+    raise exception '끝나지 않은 본선 경기가 있어요';
+  end if;
+  season := extract(year from d.play_date);
+  delete from points where division_id = d.id;
+
+  for m in select * from matches where division_id = d.id and stage = 'bracket' and not is_bye loop
+    loser := case when m.winner_entry = m.entry_a then m.entry_b else m.entry_a end;
+    lbl := case when m.round = rounds then '준우승' else (2 ^ (rounds - m.round + 1))::int || '강' end;
+    pts := coalesce((t.points->>lbl)::int, 0);
+    if loser is not null then
+      for uid in select unnest(array[captain_id, partner_id]) from entries where id = loser loop
+        if uid is not null then
+          insert into points (org_id, division_id, division_name, user_id, entry_id, placement, points, season)
+          values (t.org_id, d.id, d.name, uid, loser, lbl, pts, season);
+          n := n + 1;
+        end if;
+      end loop;
+    end if;
+    if m.round = rounds then
+      for uid in select unnest(array[captain_id, partner_id]) from entries where id = m.winner_entry loop
+        if uid is not null then
+          insert into points (org_id, division_id, division_name, user_id, entry_id, placement, points, season)
+          values (t.org_id, d.id, d.name, uid, m.winner_entry, '우승', coalesce((t.points->>'우승')::int, 0), season);
+          n := n + 1;
+        end if;
+      end loop;
+    end if;
+  end loop;
+  update divisions set finalized = true where id = d.id;
+  return n;
+end $$;
+
+-- 랭킹: 단체·시즌·부서별 합계
+create or replace function public.ranking(p_org uuid, p_season int, p_division_name text default null)
+returns table (user_id uuid, name text, club text, total int, events int, rank bigint)
+language sql stable security definer set search_path = public as $$
+  select p.user_id, pr.name, pr.club, sum(p.points)::int, count(*)::int,
+         rank() over (order by sum(p.points) desc)
+  from points p join profiles pr on pr.id = p.user_id
+  where p.org_id = p_org and p.season = p_season
+    and (p_division_name is null or p.division_name = p_division_name)
+  group by p.user_id, pr.name, pr.club
+  order by 4 desc, 2
+$$;
+
+-- 파트너 찾기: 이름으로 검색하면 클럽·성별·등급을 같이 보여 준다
+create or replace function public.search_players(p_q text, p_org uuid default null)
+returns table (id uuid, name text, gender text, club text, grade text)
+language sql stable security definer set search_path = public as $$
+  select p.id, p.name, p.gender, p.club, g.grade
+  from profiles p left join profile_grades g on g.user_id = p.id and g.org_id = p_org
+  where auth.uid() is not null and p.id <> auth.uid()
+    and char_length(trim(p_q)) >= 2 and p.name like '%' || trim(p_q) || '%'
+  order by p.name = trim(p_q) desc, p.name
+  limit 30
+$$;
+
+-- 초대 링크 정보 (로그인 전에도 누가 초대했는지 보여 줌)
+create or replace function public.invite_info(p_token text)
+returns table (entry_id uuid, division_id uuid, division_name text, tournament_name text, captain_name text, status entry_status, has_partner boolean)
+language sql stable security definer set search_path = public as $$
+  select e.id, d.id, d.name, t.name, c.name, e.status, e.partner_id is not null
+  from entry_invites i join entries e on e.id = i.entry_id
+  join divisions d on d.id = e.division_id join tournaments t on t.id = d.tournament_id
+  join profiles c on c.id = e.captain_id
+  where i.token = p_token
+$$;
