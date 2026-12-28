@@ -41,7 +41,7 @@ export default function Tournaments() {
   if (!authLoading && !o) return <Navigate to="/" replace />
   return (
     <>
-      <TopBar title={`${o?.code ?? ''} 대회 일정`} />
+      <TopBar back={o ? `/o/${o.code}` : '/'} title={`${o?.code ?? ''} 대회 일정`} />
       <div className="page">
         <div className="chips">{FILTERS.map(([k, l]) => <button key={k} className={'chip ' + (f === k ? 'on' : '')} onClick={() => setF(k)}>{l}</button>)}</div>
         {loading ? <Spinner /> : error ? <ErrorBox msg={error} /> : !groups.length ? <Empty>대회가 없어요</Empty> : groups.map(([month, items]) => (

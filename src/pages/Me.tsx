@@ -59,7 +59,7 @@ export default function Me() {
   )
   return (
     <>
-      <TopBar back={!scoped} title={scope ? '내 대회' : 'MY'} right={<Link to="/onboarding" className="btn sm ghost">프로필</Link>} />
+      <TopBar back={scoped && scope ? `/o/${scope.code}` : true} fallback="/" title={scope ? '내 대회' : 'MY'} right={<Link to="/onboarding" className="btn sm ghost">프로필</Link>} />
       <div className="page">
         {!scoped && profileCard}
 

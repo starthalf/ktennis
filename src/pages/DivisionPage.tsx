@@ -57,7 +57,7 @@ export default function DivisionPage() {
 
   return (
     <>
-      <TopBar back title={`${t.name} · ${d.name}`} />
+      <TopBar back fallback={`/t/${t.id}`} title={`${t.name} · ${d.name}`} />
       <div className="page" style={{ paddingTop: 0 }}>
         <Tabs value={tab} onChange={setTab} options={[['info', '정보'], ['teams', '참가팀'], ['draw', '대진'], ['courts', '코트']]} />
 

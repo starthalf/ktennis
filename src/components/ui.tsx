@@ -33,12 +33,14 @@ export function useAction() {
 }
 
 // ── 레이아웃 ───────────────────────────────────────
-export function TopBar({ title, back, right }: { title?: ReactNode; back?: boolean | string; right?: ReactNode }) {
+/** back: true면 앱 안에서 온 곳으로(처음 연 화면이면 fallback), 문자열이면 그 주소로 */
+export function TopBar({ title, back, right, fallback }: { title?: ReactNode; back?: boolean | string; right?: ReactNode; fallback?: string }) {
+  const { path } = useOrg()
   const nav = useNavigate()
   return (
     <header className="topbar">
       {back && (
-        <button className="icon-btn" aria-label="뒤로" onClick={() => (typeof back === 'string' ? nav(back) : history.length > 1 ? nav(-1) : nav('/'))}>
+        <button className="icon-btn" aria-label="뒤로" onClick={() => (typeof back === 'string' ? nav(back) : (window.history.state?.idx ?? 0) > 0 ? nav(-1) : nav(fallback ?? path()))}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
         </button>
       )}

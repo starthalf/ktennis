@@ -65,7 +65,7 @@ export default function Apply() {
 
   return (
     <>
-      <TopBar back title="신청" />
+      <TopBar back fallback={`/d/${divisionId}`} title="신청" />
       <div className="page">
         <div className="card tint">
           <b>{d.tournament.name} · {d.name}</b>

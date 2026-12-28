@@ -50,7 +50,7 @@ export default function Hq() {
   return (
     <>
       <header className="topbar" style={{ padding: '10px 16px' }}>
-        <Link to={`/t/${id}`} className="icon-btn" aria-label="뒤로">‹</Link>
+        <Link to={`/t/${id}`} className="icon-btn" aria-label="뒤로"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg></Link>
         <h1>{b.tournament.name} · 본부</h1>
         {pending > 0 && <Badge tone="red">미전송 {pending}</Badge>}
         {isAdmin && (

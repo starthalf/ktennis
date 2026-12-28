@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { elapsed, isMine, teamClub, teamName } from '../lib/format'
 import { groupStandings, roundName, type MatchLite } from '../lib/domain'
-import { BracketFull, BracketTree } from './bracket'
+import { BracketFull } from './bracket'
 import type { Court, Group, GroupEntry, Match, Team, Venue } from '../lib/types'
 import { Badge, Empty } from './ui'
 
@@ -131,9 +131,8 @@ export function BracketView({ matches, teams, uid, courtName, title }: {
     .filter(m => !q.trim() || [m.entry_a, m.entry_b].some(id => id && (teamName(teams.get(id)) + teamClub(teams.get(id))).includes(q.trim())))
   return (
     <div className="stack-lg">
-      <button className="bracket-peek" onClick={() => setFull(true)} aria-label="대진표 전체 보기">
-        <div className="peek-tree"><BracketTree matches={br} teams={teams} uid={uid} /></div>
-        <span className="peek-cta"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>대진표 전체 보기</span>
+      <button className="fab" onClick={() => setFull(true)}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>대진표 전체 보기
       </button>
       {full && <BracketFull title={title ?? '본선 대진표'} matches={br} teams={teams} uid={uid} onClose={() => setFull(false)} />}
       <div className="chips">

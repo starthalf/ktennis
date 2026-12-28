@@ -24,7 +24,7 @@ export default function Ranking() {
   if (!loading && !org) return <Navigate to="/" replace />
   return (
     <>
-      <TopBar title={`${org?.code ?? ''} 랭킹`} right={
+      <TopBar back={org ? `/o/${org.code}` : '/'} title={`${org?.code ?? ''} 랭킹`} right={
         <select className="input" style={{ width: 110, height: 40 }} value={season} onChange={e => setSeason(Number(e.target.value))}>
           {[year, year - 1, year - 2].map(y => <option key={y} value={y}>{y}년</option>)}
         </select>} />
