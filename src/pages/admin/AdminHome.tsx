@@ -124,7 +124,7 @@ function OrgSheet({ org, onClose, onSaved }: { org: Organization | null; onClose
       <form className="stack-lg" onSubmit={e => { e.preventDefault(); run(async () => {
         await must(supabase.from('organizations').update({
           bank_name: f.bank_name, account_number: f.account_number, account_holder: f.account_holder,
-          deposit_hours: f.deposit_hours, cancel_days: f.cancel_days, refund_fee: f.refund_fee, grades: f.grades,
+          deposit_hours: f.deposit_hours, cancel_days: f.cancel_days, refund_fee: f.refund_fee, grades: f.grades, active: f.active,
         }).eq('id', f.id))
         onSaved()
       }, '저장했어요') }}>
@@ -138,6 +138,7 @@ function OrgSheet({ org, onClose, onSaved }: { org: Organization | null; onClose
           <Field label="수수료(원)"><input className="input" type="number" min={0} step={500} value={f.refund_fee} onChange={e => set('refund_fee', Number(e.target.value))} /></Field>
         </div>
         <Field label="선수 등급 (쉼표로 구분)"><input className="input" value={f.grades.join(', ')} onChange={e => set('grades', e.target.value.split(',').map(s => s.trim()).filter(Boolean))} /></Field>
+        <label className="row"><input type="checkbox" checked={f.active} onChange={e => set('active', e.target.checked)} /> 앱 첫 화면에 열기 (끄면 '준비 중'으로 보이고 들어갈 수 없어요)</label>
         <button className="btn" disabled={busy}>저장</button>
       </form>
     </Sheet>

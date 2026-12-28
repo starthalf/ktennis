@@ -44,7 +44,7 @@ KATA부터 시작해 KATO, KTA까지 같은 앱에서 운영할 수 있게 단�
 ### 1. Supabase
 
 1. 새 프로젝트 (리전 Seoul).
-2. **SQL Editor**에 `supabase/setup.sql`을 통째로 붙여넣고 실행. (`migrations/0001~0006`을 합친 파일입니다.)
+2. **SQL Editor**에 `supabase/setup.sql`을 통째로 붙여넣고 실행. (`migrations/0001~0007`을 합친 파일입니다.)
 3. **Authentication → URL Configuration**: Site URL = Vercel 주소, Redirect URLs = Vercel 주소와 `http://localhost:5173`.
 4. **Authentication → Providers**: Email 켜기, Google 켜기 (Google Cloud에서 OAuth 클라이언트 → 승인된 리디렉션 URI에 `https://<프로젝트>.supabase.co/auth/v1/callback`).
 5. **Database → Extensions**에서 `pg_cron`을 켜고 아래 실행 (10분마다: 입금 마감 2시간 전 알림 + 기한 지난 신청 정리):
@@ -87,6 +87,14 @@ npm run test:sql        # 실제 Postgres(PGlite)에서 신청→결승→포인
 ### 4. Vercel
 
 GitHub 저장소 Import → Framework **Vite** → 환경 변수 3개 → Deploy. `vercel.json`이 새로고침 404를 막습니다.
+
+## 데모 데이터
+
+`supabase/demo/demo_seed.sql`을 SQL Editor에서 실행하면 KATA에 오늘 진행 중인 대회(본선·예선 진행 상태), 접수 중·예정 대회, 끝난 대회(랭킹 포인트), 배너가 들어갑니다.
+맨 위 `my_email`에 내 로그인 이메일을 넣으면 내 팀이 오늘 대회에서 코트 호출 상태가 되고 입금 대기도 하나 생깁니다.
+지우기는 `supabase/demo/demo_reset.sql`. '오늘' 대회라서 날짜가 바뀌면 지우고 다시 넣으세요. 검사: `node scripts/demo-test.mjs`.
+
+단체 켜고 끄기: `/admin` → 단체 설정 → '앱 첫 화면에 열기'. 처음엔 KATO·KTA가 꺼져 있습니다.
 
 ## 처음 대회 열기
 

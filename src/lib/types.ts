@@ -4,6 +4,7 @@ export type EntryStatus = 'partner_pending' | 'payment_pending' | 'confirmed' | 
 export type MatchStatus = 'waiting' | 'called' | 'playing' | 'finished'
 
 export interface Organization {
+  active: boolean
   id: string; code: string; name: string; bank_name: string | null; account_number: string | null; account_holder: string | null
   deposit_hours: number; cancel_days: number; refund_fee: number; grades: string[]; sort: number; color: string
 }

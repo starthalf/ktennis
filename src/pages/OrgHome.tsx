@@ -14,7 +14,7 @@ type Div = Division & { tournament: Tournament }
 /** 단체 홈: 공지 띠 → (참가 중인 대회) → 상시 메뉴 → 접수 중 → 랭킹 */
 export default function OrgHome() {
   const { code = '' } = useParams()
-  const { orgs, uid, loading } = useAuth()
+  const { orgs, uid, loading, adminOrgs } = useAuth()
   const org = orgs.find(o => o.code === code.toUpperCase())
   const now = useTick(30000)
   const today = todayKst()
@@ -50,7 +50,7 @@ export default function OrgHome() {
   }, [org?.id])
 
   if (loading) return <Spinner />
-  if (!org) return <Navigate to="/" replace />
+  if (!org || (!org.active && !adminOrgs.includes(org.id))) return <Navigate to="/" replace />
   const list = (mine.data ?? []).filter(e => e.division.play_date >= today)
   const invites = list.filter(e => e.status === 'partner_pending' && e.partner_id === uid)
   const waiting = list.filter(e => e.status === 'partner_pending' && e.captain_id === uid)

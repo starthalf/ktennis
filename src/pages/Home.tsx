@@ -92,6 +92,15 @@ export default function Home() {
 }
 
 export function OrgCard({ o, open, month }: { o: Organization; open: number; month: number }) {
+  if (!o.active) return (
+    <div className="org-card off" aria-disabled="true">
+      <div className="stack" style={{ gap: 2, position: 'relative' }}>
+        <span className="nm">{o.code}</span>
+        <span className="full">{o.name}</span>
+      </div>
+      <div className="row" style={{ position: 'relative', gap: 6 }}><span className="pill">준비 중</span></div>
+    </div>
+  )
   return (
     <Link to={`/o/${o.code}`} className="org-card" style={{ background: o.color }}>
       <CourtLines opacity={0.22} style={{ right: -36, top: -10 }} />
